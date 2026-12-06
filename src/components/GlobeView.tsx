@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Globe, { type GlobeInstance } from 'globe.gl';
-import type { MeshPhongMaterial } from 'three';
+import { MeshBasicMaterial, type MeshPhongMaterial } from 'three';
 import { feature, mesh } from 'topojson-client';
 import type { Topology, GeometryCollection } from 'topojson-specification';
 import { geoContains } from 'd3-geo';
@@ -68,6 +68,12 @@ function outline(f: CountryFeature): Border[] {
   const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
   return polys.map((rings) => ({ points: rings[0], coast: true, hover: true }));
 }
+
+/**
+ * Materiale til det usynlige klik-lag over landene. Det må hverken tegne farve eller skrive i
+ * dybdebufferen – ellers skjuler det prikkerne under sig (afhængigt af tegnerækkefølgen).
+ */
+const CLICK_LAYER = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 
 /** Under denne højde vises hovedstædernes navne (globussen starter i 2,7) */
 const CAPITAL_NAMES_BELOW = 1.8;
@@ -191,8 +197,8 @@ export default function GlobeView({ trip, calc, selectedId, onSelect, onAddPlace
       // Usynlige lande ovenpå, så man kan klikke på et land (også mellem prikkerne)
       .polygonsData(COUNTRIES)
       .polygonAltitude(0.007) // over prikker og grænser, så klikket rammer landet
-      .polygonCapColor(() => 'rgba(0,0,0,0)')
-      .polygonSideColor(() => 'rgba(0,0,0,0)')
+      .polygonCapMaterial(() => CLICK_LAYER)
+      .polygonSideMaterial(() => CLICK_LAYER)
       .polygonStrokeColor(() => false)
       .polygonsTransitionDuration(0)
       .onPolygonHover((f: object | null) => {
