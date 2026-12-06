@@ -92,6 +92,12 @@ se ruten på et verdenskort, styre budgettet og gemme flere versioner af turen.
   ca. 1–2 KB for 16 stop). Modtageren ser turen skrivebeskyttet og kan "Gem som min tur".
   Turen ligger kun i linket – intet sendes til en server – og data fra linket renses før brug.
 
+### Globus: grænser og hovedstæder ✅
+- Landegrænser og kystlinjer tegnes som lysende linjer oven på prikkerne (`topojson` mesh, så
+  hver grænse kun tegnes én gang).
+- ~190 hovedstæder (`data/capitals.ts`) som små prikker; navnene vises, når man zoomer ind.
+  Hovedstæder, der ligger oven i et stop på ruten, skjules, så nålene ikke dækkes.
+
 ### Standardplaner ✅
 - `data/plans.ts`: Tur 1, Tur 2, Tur 2B, Tur 3 og Tur 4 fra regnearket, med afrejse 1/8-2027.
   Hver måned i arket er fordelt på 1–4 byer i landet, så nætterne passer med kalenderen.
@@ -164,6 +170,7 @@ src/
   data/places.ts       katalog med byer og vejledende priser
   data/countries.ts    prisniveau pr. land
   data/climate.ts      temperatur, regn og sæson pr. land og by
+  data/capitals.ts     hovedstæder til orientering på globussen
   data/plans.ts        standardplanerne Tur 1–4 fra regnearket
   data/sample.ts       hjemby, faste udgifter og tom tur
   lib/storage.ts       gem/indlæs/eksport/import

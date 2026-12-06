@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import Globe, { type GlobeInstance } from 'globe.gl';
 import type { MeshPhongMaterial } from 'three';
-import { feature } from 'topojson-client';
+import { feature, mesh } from 'topojson-client';
 import type { Topology, GeometryCollection } from 'topojson-specification';
 import { geoContains } from 'd3-geo';
 import type { Feature, Geometry } from 'geojson';
 import worldTopo from 'world-atlas/countries-110m.json';
 import type { Trip } from '../types';
+import { CAPITALS } from '../data/capitals';
 
 interface Props {
   trip: Trip;
@@ -36,6 +37,19 @@ const COUNTRIES = (feature(topo, topo.objects.countries) as unknown as { feature
   .map(clean)
   .filter((f): f is CountryFeature => f !== null);
 
+/** Landegrænser og kystlinjer som linjer (de delte grænser kun én gang) */
+interface Border {
+  points: number[][];
+  coast: boolean;
+}
+const BORDERS: Border[] = [
+  ...mesh(topo, topo.objects.countries, (a, b) => a === b).coordinates.map((points) => ({ points, coast: true })),
+  ...mesh(topo, topo.objects.countries, (a, b) => a !== b).coordinates.map((points) => ({ points, coast: false })),
+];
+
+/** Under denne højde vises hovedstædernes navne (globussen starter i 2,7) */
+const CAPITAL_NAMES_BELOW = 1.8;
+
 interface Leg {
   startLat: number;
   startLng: number;
@@ -46,12 +60,12 @@ interface Leg {
 }
 
 interface Pin {
+  kind: 'stop' | 'home' | 'capital';
   id: string;
   lat: number;
   lng: number;
   label: string;
   title: string;
-  home?: boolean;
   selected?: boolean;
 }
 
@@ -119,17 +133,41 @@ export default function GlobeView({ trip, selectedId, onSelect }: Props) {
       .htmlAltitude(0.012)
       .htmlElement((d: object) => {
         const p = d as Pin;
+        if (p.kind === 'capital') {
+          // Hovedstad: lille prik + navn (navnet vises først, når man zoomer ind)
+          const node = document.createElement('div');
+          node.className = 'gcap';
+          const name = document.createElement('span');
+          name.textContent = p.label;
+          node.append(name);
+          node.title = p.title;
+          return node;
+        }
         const node = document.createElement('button');
-        node.className = `gpin${p.home ? ' gpin-home' : ''}${p.selected ? ' gpin-selected' : ''}`;
-        node.innerHTML = `<span>${p.label}</span><b>${p.title}</b>`;
+        node.className = `gpin${p.kind === 'home' ? ' gpin-home' : ''}${p.selected ? ' gpin-selected' : ''}`;
+        const num = document.createElement('span');
+        num.textContent = p.label;
+        const title = document.createElement('b');
+        title.textContent = p.title;
+        node.append(num, title);
         node.setAttribute('aria-label', p.title);
-        if (!p.home) node.onclick = () => onSelectRef.current(p.id);
+        if (p.kind === 'stop') node.onclick = () => onSelectRef.current(p.id);
         return node;
       })
       .htmlElementVisibilityModifier((node, visible) => {
         node.style.opacity = visible ? '1' : '0';
-        node.style.pointerEvents = visible ? 'auto' : 'none';
+        node.style.pointerEvents = visible && node.tagName === 'BUTTON' ? 'auto' : 'none';
       })
+      .pathsData(BORDERS)
+      .pathPoints('points')
+      .pathPointLat((p: number[]) => p[1])
+      .pathPointLng((p: number[]) => p[0])
+      .pathPointAlt(0.0045)
+      .pathColor((d: object) => ((d as Border).coast ? 'rgba(175,215,255,0.85)' : 'rgba(175,215,255,0.6)'))
+      // Tykkelse i pixels (tynde 1px-linjer forsvinder mellem prikkerne på skærme med høj opløsning)
+      .pathStroke((d: object) => ((d as Border).coast ? 1.4 : 1))
+      .pathResolution(1)
+      .pathTransitionDuration(0)
       .ringLat('lat')
       .ringLng('lng')
       .ringColor(() => (t: number) => `rgba(255,179,92,${1 - t})`)
@@ -155,6 +193,9 @@ export default function GlobeView({ trip, selectedId, onSelect }: Props) {
     });
 
     g.pointOfView({ lat: 15, lng: trip.home.lng + 70, altitude: 2.7 });
+    const showNames = (alt: number) => el.classList.toggle('show-cap-names', alt < CAPITAL_NAMES_BELOW);
+    g.onZoom((pov) => showNames(pov.altitude));
+    showNames(2.7);
     globeRef.current = g;
 
     const ro = new ResizeObserver(() => g.width(el.clientWidth).height(el.clientHeight));
@@ -202,9 +243,15 @@ export default function GlobeView({ trip, selectedId, onSelect }: Props) {
     if (!g) return;
     const s = trip.stops.find((x) => x.id === selectedId);
     g.ringsData(s ? [{ lat: s.lat, lng: s.lng }] : []);
+    const places = [trip.home, ...trip.stops];
+    // Hovedstæder, der ikke ligger oven i et stop (de står først, så stop-nålene ligger øverst)
+    const capitals: Pin[] = CAPITALS.filter(([, , lat, lng]) => !places.some((p) => Math.abs(p.lat - lat) < 0.6 && Math.abs(p.lng - lng) < 0.6)).map(
+      ([name, country, lat, lng]) => ({ kind: 'capital', id: `cap-${name}`, lat, lng, label: name, title: `${name} – hovedstad i ${country}` }),
+    );
     const pins: Pin[] = [
-      { id: 'home', lat: trip.home.lat, lng: trip.home.lng, label: '⌂', title: `Hjem: ${trip.home.name}`, home: true },
-      ...trip.stops.map((x, i) => ({ id: x.id, lat: x.lat, lng: x.lng, label: String(i + 1), title: `${i + 1}. ${x.name}`, selected: x.id === selectedId })),
+      ...capitals,
+      { kind: 'home', id: 'home', lat: trip.home.lat, lng: trip.home.lng, label: '⌂', title: `Hjem: ${trip.home.name}` },
+      ...trip.stops.map((x, i): Pin => ({ kind: 'stop', id: x.id, lat: x.lat, lng: x.lng, label: String(i + 1), title: `${i + 1}. ${x.name}`, selected: x.id === selectedId })),
     ];
     g.htmlElementsData(pins);
   }, [selectedId, trip]);
