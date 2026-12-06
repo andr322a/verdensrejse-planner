@@ -63,4 +63,6 @@ export interface SavedState {
   version: 1;
   trips: Trip[];
   activeTripId: string | null;
+  /** Sat når standardplanerne (Tur 1–4) er lagt ind, så de kun tilføjes én gang */
+  plansAdded?: boolean;
 }

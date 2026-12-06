@@ -121,6 +121,17 @@ const rows: Row[] = [
   ['Prag', 'Tjekkiet', 'Europa', 50.075, 14.438, 150, 250],
   ['Budapest', 'Ungarn', 'Europa', 47.498, 19.04, 140, 240],
   ['Reykjavik', 'Island', 'Europa', 64.147, -21.942, 350, 450],
+  // Tilføjet til planerne for 2027
+  ['Siargao', 'Filippinerne', 'Asien', 9.848, 126.045, 120, 210],
+  ['Kandy', 'Sri Lanka', 'Asien', 7.291, 80.636, 70, 150],
+  ['Mirissa', 'Sri Lanka', 'Asien', 5.948, 80.457, 90, 170],
+  ['La Fortuna', 'Costa Rica', 'Mellemamerika', 10.467, -84.643, 150, 250],
+  ['Puerto Viejo', 'Costa Rica', 'Mellemamerika', 9.656, -82.754, 130, 230],
+  ['Lake Atitlán', 'Guatemala', 'Mellemamerika', 14.74, -91.159, 90, 170],
+  ['Caye Caulker', 'Belize', 'Mellemamerika', 17.742, -88.025, 170, 280],
+  ['Tahiti (Papeete)', 'Fransk Polynesien', 'Oceanien', -17.535, -149.569, 450, 430],
+  ['Moorea', 'Fransk Polynesien', 'Oceanien', -17.538, -149.83, 480, 430],
+  ['Bora Bora', 'Fransk Polynesien', 'Oceanien', -16.5, -151.741, 650, 500],
 ];
 
 export const CATALOG: CatalogPlace[] = rows.map(([name, country, region, lat, lng, bed, day]) => ({

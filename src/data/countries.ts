@@ -26,6 +26,7 @@ export const COUNTRY_COSTS: Record<string, { bed: number; day: number }> = {
   Australien: { bed: 260, day: 360 },
   'New Zealand': { bed: 255, day: 370 },
   Fiji: { bed: 180, day: 280 },
+  'Fransk Polynesien': { bed: 480, day: 440 },
   // Nordamerika
   USA: { bed: 380, day: 400 },
   'Amerikas Forenede Stater': { bed: 380, day: 400 },

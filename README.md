@@ -6,6 +6,7 @@ Dashboard til at planlægge en jordomrejse: ruten på et verdenskort, budget, ti
 flere gemte versioner af turen. Se den fulde plan i [PLAN.md](PLAN.md).
 
 ## Funktioner
+- Fem færdige planer som udgangspunkt: Tur 1, 2, 2B, 3 og 4 (afrejse august 2027)
 - 🌍 Globus i planetarium-stil med animerede flyruter – eller et fladt kort
 - Automatisk prisberegning ud fra sted, afstand og rejsestil (Backpacker / Mellem / Komfort);
   alle tal kan overskrives og sættes tilbage til beregnet

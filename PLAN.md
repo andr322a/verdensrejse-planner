@@ -16,7 +16,7 @@ se ruten på et verdenskort, styre budgettet og gemme flere versioner af turen.
 
 ## 2. Brugerflow
 
-1. Åbn siden → et eksempel-tur er klar, så han kan se, hvordan det virker.
+1. Åbn siden → hans fem planer fra regnearket (Tur 1, 2, 2B, 3 og 4, afrejse 1. august 2027) er klar.
 2. Opret ny tur (eller dupliker eksemplet) → sæt navn, startdato, budget og hjemby.
 3. Tilføj stop: søg i listen over ~100 populære backpacker-byer (med vejledende priser)
    eller søg en hvilken som helst by på kortet.
@@ -92,6 +92,15 @@ se ruten på et verdenskort, styre budgettet og gemme flere versioner af turen.
   ca. 1–2 KB for 16 stop). Modtageren ser turen skrivebeskyttet og kan "Gem som min tur".
   Turen ligger kun i linket – intet sendes til en server – og data fra linket renses før brug.
 
+### Standardplaner ✅
+- `data/plans.ts`: Tur 1, Tur 2, Tur 2B, Tur 3 og Tur 4 fra regnearket, med afrejse 1/8-2027.
+  Hver måned i arket er fordelt på 1–4 byer i landet, så nætterne passer med kalenderen.
+  "Sydamerika grupperejse" er lagt ind som en typisk rute (Lima → Cusco → La Paz → Uyuni →
+  Santiago → El Calafate → Buenos Aires → Rio – omvendt i Tur 3); "Hjem og holde sommerferie"
+  er et stop i København uden udgifter til bolig og mad. Budget 200.000 kr. pr. plan.
+- Nye besøgende får planerne som standard. Har man allerede gemte ture, lægges planerne til
+  én gang (`plansAdded` i gemt tilstand) – egne ture røres ikke.
+
 ### Version 2 (næste skridt)
 - **Synk mellem enheder** (telefon ↔ computer) – fx Supabase eller Firebase med
   simpelt login, så turene ikke kun ligger i én browser.
@@ -155,7 +164,8 @@ src/
   data/places.ts       katalog med byer og vejledende priser
   data/countries.ts    prisniveau pr. land
   data/climate.ts      temperatur, regn og sæson pr. land og by
-  data/sample.ts       eksempel-tur
+  data/plans.ts        standardplanerne Tur 1–4 fra regnearket
+  data/sample.ts       hjemby, faste udgifter og tom tur
   lib/storage.ts       gem/indlæs/eksport/import
   lib/calc.ts          budget, datoer, afstande (bruger beregnede eller manuelle værdier)
   lib/estimate.ts      prisberegner: ophold, fly, bus/tog, rejsestil

@@ -1,5 +1,5 @@
 import type { SavedState, Trip } from '../types';
-import { createSampleTrip } from '../data/sample';
+import { createDefaultPlans, PLAN_NAMES } from '../data/plans';
 import { uid } from './id';
 
 const KEY = 'verdensrejse.v1';
@@ -10,14 +10,32 @@ export function loadState(): SavedState {
     if (raw) {
       const parsed = JSON.parse(raw) as SavedState;
       if (parsed && Array.isArray(parsed.trips) && parsed.trips.length) {
-        return { ...parsed, trips: parsed.trips.map(migrateTrip) };
+        return addPlansOnce({ ...parsed, trips: parsed.trips.map(migrateTrip) });
       }
     }
   } catch {
     /* tom eller blokeret storage – start forfra */
   }
-  const sample = createSampleTrip();
-  return { version: 1, trips: [sample], activeTripId: sample.id };
+  const plans = createDefaultPlans();
+  return { version: 1, trips: plans, activeTripId: plans[0].id, plansAdded: true };
+}
+
+/**
+ * Har man allerede gemte ture, lægges standardplanerne til én gang (dem der ikke findes i forvejen).
+ * Var man på eksempel-turen, skiftes der til Tur 1.
+ */
+function addPlansOnce(state: SavedState): SavedState {
+  if (state.plansAdded) return state;
+  const missing = createDefaultPlans().filter((p) => !state.trips.some((t) => t.name === p.name));
+  if (!missing.length) return { ...state, plansAdded: true };
+  const active = state.trips.find((t) => t.id === state.activeTripId) ?? state.trips[0];
+  const onExample = active.name.startsWith('Eksempel');
+  return {
+    ...state,
+    trips: [...missing, ...state.trips],
+    activeTripId: onExample ? missing.find((p) => p.name === PLAN_NAMES[0])?.id ?? missing[0].id : state.activeTripId,
+    plansAdded: true,
+  };
 }
 
 /** Ture gemt før den automatiske prisberegning fik rejsestil og manuelle felter. */
