@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Trip } from '../types';
-import { CATEGORIES, type CategoryKey, type TripCalc } from '../lib/calc';
+import { calcTrip, CATEGORIES, type CategoryKey, type TripCalc } from '../lib/calc';
+import { STYLES } from '../lib/estimate';
 import { fmtKr } from '../lib/format';
+import { flag } from '../data/countryInfo';
 
 const COLOR: Record<CategoryKey, string> = {
   transport: 'var(--series-1)',
@@ -18,14 +20,56 @@ interface Tip {
   rows: [string, string, CategoryKey?][];
 }
 
-export function Budget({ trip, calc }: { trip: Trip; calc: TripCalc }) {
+interface Suggestion {
+  text: string;
+  saves: number;
+  patch: Partial<Trip>;
+}
+
+/** Konkrete forslag til at spare, regnet igennem med den rigtige prisberegner (datoer, sæson og alt). */
+function savingSuggestions(trip: Trip, calc: TripCalc, over: number): Suggestion[] {
+  const out: Suggestion[] = [];
+  const candidates = calc.stops
+    .filter((s) => s.stop.nights >= 4 && s.accommodation + s.daily > 0)
+    .map((s) => ({ s, perNight: (s.accommodation + s.daily + s.stop.activitiesCost) / s.stop.nights }))
+    .sort((a, b) => b.perNight - a.perNight)
+    .slice(0, 3);
+  for (const { s, perNight } of candidates) {
+    const cut = Math.max(1, Math.min(7, s.stop.nights - 2, Math.ceil(over / perNight)));
+    const stops = trip.stops.map((x) => (x.id === s.stop.id ? { ...x, nights: x.nights - cut } : x));
+    const saves = calc.total - calcTrip({ ...trip, stops }).total;
+    if (saves > 0) out.push({ text: `${cut} ${cut === 1 ? 'nat' : 'nætter'} færre i ${s.stop.name}`, saves, patch: { stops } });
+  }
+  const style = trip.style ?? 'budget';
+  if (style !== 'budget') {
+    const lower = style === 'komfort' ? 'mellem' : 'budget';
+    const saves = calc.total - calcTrip({ ...trip, style: lower }).total;
+    if (saves > 0) out.push({ text: `Skift rejsestil til ${STYLES[lower].label}`, saves, patch: { style: lower } });
+  }
+  return out.sort((a, b) => b.saves - a.saves);
+}
+
+interface Props {
+  trip: Trip;
+  calc: TripCalc;
+  /** Udfør et forslag (med "Fortryd") – udelades for delte ture */
+  onApply?: (text: string, patch: Partial<Trip>) => void;
+  /** Åbn Rejse-AI med et spørgsmål */
+  onAskAI?: (text: string) => void;
+}
+
+export function Budget({ trip, calc, onApply, onAskAI }: Props) {
+  const over = -calc.remaining;
+  const suggestions = useMemo(() => (over > 0 ? savingSuggestions(trip, calc, over) : []), [trip, calc, over]);
+  const topCat = CATEGORIES.reduce((a, b) => (calc.byCategory[b.key] > calc.byCategory[a.key] ? b : a));
+  const topStops = [...calc.stops].sort((a, b) => b.total - a.total).slice(0, 3);
   const [tip, setTip] = useState<Tip | null>(null);
   const [showTable, setShowTable] = useState(false);
 
   const scale = Math.max(calc.total, trip.budget, 1);
   const budgetPos = (trip.budget / scale) * 100;
   const stopRows = calc.stops.map((s) => ({
-    label: `${s.index + 1}. ${s.stop.name}`,
+    label: `${flag(s.stop.country)} ${s.index + 1}. ${s.stop.name}`.trim(),
     parts: [
       ['transport', s.stop.transportCost],
       ['accommodation', s.accommodation],
@@ -49,6 +93,44 @@ export function Budget({ trip, calc }: { trip: Trip; calc: TripCalc }) {
           {showTable ? 'Vis grafer' : 'Vis tabel'}
         </button>
       </div>
+
+      {over > 0 && trip.budget > 0 && (
+        <div className="over-box">
+          <p className="over-title">
+            ⚠️ Turen er <strong>{fmtKr(over)}</strong> over budget
+          </p>
+          <p className="small muted">
+            Mest går til {topCat.label.toLowerCase()} ({Math.round((calc.byCategory[topCat.key] / calc.total) * 100)} %). Dyreste stop:{' '}
+            {topStops.map((s) => `${s.stop.name} ${fmtKr(s.total)}`).join(' · ')}
+          </p>
+          {suggestions.length > 0 && (
+            <ul className="over-list">
+              {suggestions.map((sg) => (
+                <li key={sg.text}>
+                  <span>
+                    {sg.text} sparer <strong>{fmtKr(sg.saves)}</strong>
+                  </span>
+                  {onApply && (
+                    <button className="btn small" onClick={() => onApply(`✂️ ${sg.text} – sparer ${fmtKr(sg.saves)}`, sg.patch)}>
+                      Gør det
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {onAskAI && (
+            <button
+              className="btn ghost small"
+              onClick={() =>
+                onAskAI(`Turen er ${fmtKr(over)} over budget. Hvad kan jeg skære ned på, uden at det går ud over de vigtigste oplevelser?`)
+              }
+            >
+              ✨ Spørg Rejse-AI om flere idéer
+            </button>
+          )}
+        </div>
+      )}
 
       {showTable ? (
         <table className="table">

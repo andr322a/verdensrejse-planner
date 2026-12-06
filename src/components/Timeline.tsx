@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { TripCalc } from '../lib/calc';
 import { addDays, fmtDate } from '../lib/format';
+import { flag } from '../data/countryInfo';
 import { QUALITY_LABEL, RAIN_ICON, weatherLine } from '../lib/weather';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
@@ -43,7 +44,7 @@ export function Timeline({ calc, selectedId, onSelect }: { calc: TripCalc; selec
                 onClick={() => onSelect(s.stop.id)}
                 aria-label={`${i + 1}. ${s.stop.name}, ${fmtDate(s.arrival)} til ${fmtDate(s.departure)}`}
               >
-                {s.stop.nights >= 3 ? i + 1 : ''}
+                {s.stop.nights >= 7 && flag(s.stop.country) ? <><span className="tl-flag">{flag(s.stop.country)}</span>{i + 1}</> : s.stop.nights >= 3 ? i + 1 : ''}
               </button>
             ))}
           </div>
@@ -68,7 +69,7 @@ export function Timeline({ calc, selectedId, onSelect }: { calc: TripCalc; selec
           </div>
           <p className="tl-detail" aria-live="polite">
             {h
-              ? `${h.index + 1}. ${h.stop.name} (${h.stop.country}) · ${fmtDate(h.arrival)} – ${fmtDate(h.departure)} · ${h.stop.nights} nætter${h.weather ? ` · ${weatherLine(h.weather)}` : ''}`
+              ? `${flag(h.stop.country)} ${h.index + 1}. ${h.stop.name} (${h.stop.country}) · ${fmtDate(h.arrival)} – ${fmtDate(h.departure)} · ${h.stop.nights} nætter${h.weather ? ` · ${weatherLine(h.weather)}` : ''}`
               : 'Hold musen over tidslinjen for detaljer – klik for at redigere stoppet.'}
           </p>
           <WeatherSummary calc={calc} onSelect={onSelect} />
@@ -108,7 +109,7 @@ function WeatherSummary({ calc, onSelect }: { calc: TripCalc; onSelect: (id: str
               <li key={s.stop.id}>
                 <button onClick={() => onSelect(s.stop.id)}>
                   <strong>
-                    {s.index + 1}. {s.stop.name}
+                    {flag(s.stop.country)} {s.index + 1}. {s.stop.name}
                   </strong>{' '}
                   <span className="muted">({s.weather!.period})</span> – {s.weather!.warnings.join(' · ')}
                   {s.weather!.best && <span className="muted"> · bedste tid: {s.weather!.best}</span>}

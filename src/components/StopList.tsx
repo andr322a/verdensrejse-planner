@@ -5,6 +5,7 @@ import type { TripCalc } from '../lib/calc';
 import { fmtDate, fmtKr, fmtNum } from '../lib/format';
 import { AutoTag, NumField, TextField } from './fields';
 import { SOURCE_LABEL, priceLevel } from '../lib/estimate';
+import { flag } from '../data/countryInfo';
 import { RAIN_ICON, RAIN_LABEL, SEASON_LABEL, type StopWeather } from '../lib/weather';
 
 /** "højsæson +15 %" – vises ved den beregnede pris for overnatning */
@@ -96,6 +97,7 @@ export function StopList({ calc, readOnly, selectedId, onSelect, onUpdate, onRes
                 <span className="num">{i + 1}</span>
                 <span className="stop-title">
                   <strong>
+                    {flag(s.country) && <span className="flag" aria-hidden>{flag(s.country)} </span>}
                     {s.name}{' '}
                     <span className={`level level-${level}`} title={['', 'Billigt sted', 'Mellem prisniveau', 'Dyrt sted'][level]}>
                       {'$'.repeat(level)}
@@ -189,9 +191,7 @@ export function StopList({ calc, readOnly, selectedId, onSelect, onUpdate, onRes
                     <span className="spacer" />
                     <button
                       className="btn danger"
-                      onClick={() => {
-                        if (confirm(`Fjern ${s.name} fra turen?`)) onRemove(s.id);
-                      }}
+                      onClick={() => onRemove(s.id)}
                     >
                       Fjern stop
                     </button>

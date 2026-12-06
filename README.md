@@ -8,6 +8,8 @@ flere gemte versioner af turen. Se den fulde plan i [PLAN.md](PLAN.md).
 ## Funktioner
 - Fem færdige planer som udgangspunkt: Tur 1, 2, 2B, 3 og 4 (afrejse august 2027)
 - 🌍 Globus i planetarium-stil med animerede flyruter, landegrænser og hovedstæder – eller et fladt kort
+- Klik på et land på globussen: vejr måned for måned, prisniveau, bedste rejsetid – og tilføj det som stop
+- ▶ Afspil turen: globussen flyver fra stop til stop med datoer og vejr
 - Automatisk prisberegning ud fra sted, afstand og rejsestil (Backpacker / Mellem / Komfort);
   alle tal kan overskrives og sættes tilbage til beregnet
 - ✨ Rejse-AI (Claude Haiku), der kan svare på spørgsmål og ændre turen for dig – med fortryd,
@@ -17,6 +19,10 @@ flere gemte versioner af turen. Se den fulde plan i [PLAN.md](PLAN.md).
 - Redigér nætter, transport, overnatning, dagligt forbrug, oplevelser og noter for hvert stop
 - Træk-og-slip (eller ↑/↓) for at ændre rækkefølgen
 - Budget: samlet pris, budget tilbage, fordeling på kategorier, pris pr. stop og tabelvisning
+- Over budget? Se hvad der koster mest og få konkrete spareforslag (fx "3 nætter færre i Sydney
+  sparer 2.400 kr.") med én knap – eller spørg Rejse-AI
+- ↶ Fortryd i stedet for "Er du sikker?": slet et stop, en tur eller en udgift og fortryd bagefter
+- Landeflag ved stop i ruten, tidslinjen og budgettet
 - ☀️ Vejr og sæson for hvert stop: temperatur, regntid, høj-/lavsæson, advarsler (monsun, orkaner,
   hede) og bedste rejsetid – og højsæson gør overnatning lidt dyrere
 - Tidslinje med datoer og vejrstribe for hvert stop

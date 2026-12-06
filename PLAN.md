@@ -107,6 +107,21 @@ se ruten på et verdenskort, styre budgettet og gemme flere versioner af turen.
 - Nye besøgende får planerne som standard. Har man allerede gemte ture, lægges planerne til
   én gang (`plansAdded` i gemt tilstand) – egne ture røres ikke.
 
+### UI/UX-forbedringer ✅
+- **Fortryd og egne dialoger** (`components/Feedback.tsx`): sletning af stop, ture og faste
+  udgifter sker med det samme og viser en besked med "↶ Fortryd". Browserens grå
+  confirm/prompt/alert-bokse er erstattet af dialoger og beskeder i sidens eget design.
+- **Landeflag** (`data/countryInfo.ts`: dansk navn ↔ navn i kortdata ↔ ISO-kode) ved stop i
+  ruten, tidslinjen, budgettet og kataloget.
+- **Klik på et land** (`components/CountryCard.tsx`): et usynligt lag af landeflader over prikkerne
+  fanger klik; landet under musen får en lys kant. Kortet viser hovedstad, prisniveau, vejr for
+  hver måned (turens måneder er markeret), bedste rejsetid og knapper til at tilføje byer som stop.
+- **▶ Afspil turen**: kameraet flyver fra hjemby til hvert stop og hjem igen (2,6 s pr. stop) med
+  en tekst om stop, datoer og vejr. Stopper, når man trækker i globussen eller trykker Stop.
+- **Hjælp ved overskredet budget** (`Budget.tsx`): største kategori, dyreste stop og op til fire
+  spareforslag regnet præcist igennem (færre nætter de dyreste steder eller billigere rejsestil),
+  hver med en "Gør det"-knap – plus en knap, der åbner Rejse-AI med spørgsmålet skrevet ind.
+
 ### Version 2 (næste skridt)
 - **Synk mellem enheder** (telefon ↔ computer) – fx Supabase eller Firebase med
   simpelt login, så turene ikke kun ligger i én browser.
@@ -171,6 +186,7 @@ src/
   data/countries.ts    prisniveau pr. land
   data/climate.ts      temperatur, regn og sæson pr. land og by
   data/capitals.ts     hovedstæder til orientering på globussen
+  data/countryInfo.ts  landenavne, ISO-koder og flag
   data/plans.ts        standardplanerne Tur 1–4 fra regnearket
   data/sample.ts       hjemby, faste udgifter og tom tur
   lib/storage.ts       gem/indlæs/eksport/import
@@ -181,6 +197,8 @@ src/
   lib/weather.ts       vejr for et ophold, advarsler, bedste rejsetid, sæsonfaktor
   lib/share.ts         del-link: pak turen ind i #tur=… og læs den igen
   lib/geo.ts           storcirkler og datolinje
+  components/Feedback.tsx     beskeder med Fortryd og dialoger
+  components/CountryCard.tsx  kortet, der vises når man klikker på et land
   components/          Kort, StopListe, Budget, Tidslinje, TurVælger, ...
 worker/
   src/index.ts         AI-proxy (Cloudflare Worker): adgangskode, grænser, CORS, videresendelse

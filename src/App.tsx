@@ -19,6 +19,7 @@ import { AgentPanel } from './components/AgentPanel';
 import type { AgentHost } from './lib/agent';
 import { ShareDialog, SharedBar } from './components/Share';
 import { clearShareHash, readSharedTrip } from './lib/share';
+import { useFeedback } from './components/Feedback';
 
 // Globussen (three.js) indlæses først når den skal vises
 const GlobeView = lazy(() => import('./components/GlobeView'));
@@ -66,6 +67,7 @@ function useSystemDark() {
 }
 
 export default function App() {
+  const fb = useFeedback();
   const [state, setState] = useState<SavedState>(loadState);
   const [saved, setSaved] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -75,6 +77,7 @@ export default function App() {
   // Delt tur fra et link (#tur=…): vises skrivebeskyttet og gemmes ikke, før man selv vælger det
   const [shared, setShared] = useState<Trip | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [aiAsk, setAiAsk] = useState<{ text: string; n: number }>();
   useEffect(() => {
     const read = () => {
       readSharedTrip(location.hash)
@@ -86,7 +89,7 @@ export default function App() {
           }
         })
         .catch((e: Error) => {
-          alert(e.message);
+          fb.toast(e.message, { kind: 'error' });
           clearShareHash();
         });
     };
@@ -163,6 +166,19 @@ export default function App() {
         for (const f of AUTO_FIELDS) if (f in patch) manual[f] = true;
         return { ...s, ...patch, manual };
       }),
+    }));
+
+  /** Ændring der kan fortrydes fra beskeden nederst på skærmen (i stedet for "Er du sikker?") */
+  const withUndo = (text: string, change: (s: SavedState) => SavedState) => {
+    if (readOnly) return;
+    const snapshot = state;
+    setState(change(state));
+    fb.toast(text, { undo: () => setState(snapshot) });
+  };
+  const changeTripWithUndo = (text: string, patch: Partial<Trip>) =>
+    withUndo(text, (s) => ({
+      ...s,
+      trips: s.trips.map((t) => (t.id === ownTrip.id ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t)),
     }));
 
   const resetField = (id: string, field: AutoField) =>
@@ -247,9 +263,9 @@ export default function App() {
           setState((s) => ({ ...s, activeTripId: id }));
           setSelectedId(null);
         }}
-        onNew={() => {
-          const name = prompt('Hvad skal den nye tur hedde?', 'Min jordomrejse');
-          if (name !== null) addTrip(createEmptyTrip(name.trim() || 'Ny tur'));
+        onNew={async () => {
+          const name = await fb.prompt({ title: 'Ny tur', label: 'Hvad skal turen hedde?', value: 'Min jordomrejse', okLabel: 'Opret tur' });
+          if (name !== null) addTrip(createEmptyTrip(name || 'Ny tur'));
         }}
         onDuplicate={() => {
           const now = new Date().toISOString();
@@ -264,8 +280,7 @@ export default function App() {
           });
         }}
         onDelete={() => {
-          if (!confirm(`Slet "${trip.name}"? Det kan ikke fortrydes (medmindre du har eksporteret den).`)) return;
-          setState((s) => {
+          withUndo(`🗑 "${trip.name}" er slettet`, (s) => {
             const rest = s.trips.filter((t) => t.id !== trip.id);
             const trips = rest.length ? rest : [createEmptyTrip('Min jordomrejse')];
             return { ...s, trips, activeTripId: trips[0].id };
@@ -278,7 +293,7 @@ export default function App() {
           try {
             addTrip(await importTrip(file));
           } catch (e) {
-            alert(e instanceof Error ? e.message : 'Kunne ikke importere filen.');
+            fb.toast(e instanceof Error ? e.message : 'Kunne ikke importere filen.', { kind: 'error' });
           }
         }}
       />
@@ -299,7 +314,21 @@ export default function App() {
             </div>
             {view === 'globe' ? (
               <Suspense fallback={<div className="globe globe-loading">Henter globussen…</div>}>
-                <GlobeView trip={calc.trip} selectedId={selectedId} onSelect={selectFromMap} />
+                <GlobeView
+                  trip={calc.trip}
+                  calc={calc}
+                  selectedId={selectedId}
+                  onSelect={selectFromMap}
+                  onAddPlace={
+                    readOnly
+                      ? undefined
+                      : (p) => {
+                          const snapshot = state;
+                          addStop(p);
+                          fb.toast(`➕ ${p.name} er tilføjet til turen`, { undo: () => setState(snapshot) });
+                        }
+                  }
+                />
               </Suspense>
             ) : (
               <MapView trip={calc.trip} selectedId={selectedId} onSelect={selectFromMap} dark={dark} />
@@ -330,7 +359,8 @@ export default function App() {
               onUpdate={updateStop}
               onReset={resetField}
               onRemove={(id) => {
-                updateTrip((t) => ({ stops: t.stops.filter((s) => s.id !== id) }));
+                const s = trip.stops.find((x) => x.id === id);
+                changeTripWithUndo(`${s?.name ?? 'Stoppet'} er fjernet fra turen`, { stops: trip.stops.filter((x) => x.id !== id) });
                 setSelectedId(null);
               }}
               onMove={moveStop}
@@ -345,8 +375,13 @@ export default function App() {
         <Timeline calc={calc} selectedId={selectedId} onSelect={selectFromMap} />
 
         <div className="bottom-grid">
-          <Budget trip={trip} calc={calc} />
-          <TripSettings trip={trip} calc={calc} onChange={updateTrip} readOnly={readOnly} />
+          <Budget
+            trip={trip}
+            calc={calc}
+            onApply={readOnly ? undefined : changeTripWithUndo}
+            onAskAI={readOnly ? undefined : (text) => setAiAsk((a) => ({ text, n: (a?.n ?? 0) + 1 }))}
+          />
+          <TripSettings trip={trip} calc={calc} onChange={updateTrip} onUndoable={changeTripWithUndo} readOnly={readOnly} />
         </div>
 
         <footer className="foot muted small">
@@ -357,7 +392,7 @@ export default function App() {
 
       {adding && !readOnly && <AddStop onAdd={addStop} onClose={() => setAdding(false)} />}
       {sharing && <ShareDialog trip={ownTrip} onClose={() => setSharing(false)} />}
-      {!readOnly && <AgentPanel trip={ownTrip} host={agentHost} onRestore={(t) => agentHost.setTrip(t)} />}
+      {!readOnly && <AgentPanel trip={ownTrip} host={agentHost} onRestore={(t) => agentHost.setTrip(t)} ask={aiAsk} />}
     </div>
   );
 }

@@ -69,9 +69,11 @@ interface Props {
   trip: Trip;
   host: AgentHost;
   onRestore: (trip: Trip) => void;
+  /** Åbn panelet med et forslag til en besked (fx fra budgettet). n skifter for hver ny anmodning. */
+  ask?: { text: string; n: number };
 }
 
-export function AgentPanel({ trip, host, onRestore }: Props) {
+export function AgentPanel({ trip, host, onRestore, ask }: Props) {
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState<AgentSettings | null>(loadSettings);
   const [editingKey, setEditingKey] = useState(false);
@@ -97,6 +99,12 @@ export function AgentPanel({ trip, host, onRestore }: Props) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, busy]);
+
+  useEffect(() => {
+    if (!ask) return;
+    setOpen(true);
+    setInput(ask.text);
+  }, [ask]);
 
   async function send(text: string) {
     if (!settings || !text.trim() || busy) return;

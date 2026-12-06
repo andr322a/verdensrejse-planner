@@ -11,9 +11,11 @@ interface Props {
   calc: TripCalc;
   onChange: (patch: Partial<Trip>) => void;
   readOnly?: boolean;
+  /** Ændring med "Fortryd" i beskeden nederst */
+  onUndoable: (text: string, patch: Partial<Trip>) => void;
 }
 
-export function TripSettings({ trip, calc, onChange, readOnly }: Props) {
+export function TripSettings({ trip, calc, onChange, onUndoable, readOnly }: Props) {
   const mr = trip.manualReturn ?? {};
   const manualCount =
     trip.stops.reduce(
@@ -86,8 +88,7 @@ export function TripSettings({ trip, calc, onChange, readOnly }: Props) {
           <button
             className="btn ghost small"
             onClick={() => {
-              if (!confirm('Erstat alle manuelle priser med de beregnede? Valgt transportform beholdes.')) return;
-              onChange({
+              onUndoable('↺ Alle priser er beregnet igen', {
                 stops: trip.stops.map((s) => ({ ...s, manual: { transport: s.manual?.transport } })),
                 manualReturn: { transport: mr.transport },
               });
@@ -118,7 +119,7 @@ export function TripSettings({ trip, calc, onChange, readOnly }: Props) {
             <button
               className="icon-btn"
               aria-label={`Fjern ${c.label}`}
-              onClick={() => onChange({ fixedCosts: trip.fixedCosts.filter((x) => x.id !== c.id) })}
+              onClick={() => onUndoable(`${c.label} er fjernet`, { fixedCosts: trip.fixedCosts.filter((x) => x.id !== c.id) })}
             >
               ✕
             </button>

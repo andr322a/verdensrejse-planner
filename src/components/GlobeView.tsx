@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Globe, { type GlobeInstance } from 'globe.gl';
 import type { MeshPhongMaterial } from 'three';
 import { feature, mesh } from 'topojson-client';
@@ -8,12 +8,25 @@ import type { Feature, Geometry } from 'geojson';
 import worldTopo from 'world-atlas/countries-110m.json';
 import type { Trip } from '../types';
 import { CAPITALS } from '../data/capitals';
+import { danishName, flag } from '../data/countryInfo';
+import type { CatalogPlace } from '../data/places';
+import type { TripCalc } from '../lib/calc';
+import { fmtDate } from '../lib/format';
+import { weatherLine } from '../lib/weather';
+import { CountryCard } from './CountryCard';
 
 interface Props {
   trip: Trip;
+  /** Datoer og vejr pr. stop – til "Afspil turen" og landekortet */
+  calc: TripCalc;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Tilføj et sted fra landekortet (udelades for delte ture) */
+  onAddPlace?: (p: CatalogPlace) => void;
 }
+
+/** Hvor længe "Afspil turen" bliver ved hvert stop (ms) */
+const PLAY_STEP = 2600;
 
 type CountryFeature = Feature<Geometry, { name: string }>;
 
@@ -41,11 +54,20 @@ const COUNTRIES = (feature(topo, topo.objects.countries) as unknown as { feature
 interface Border {
   points: number[][];
   coast: boolean;
+  /** Kanten om landet under musen */
+  hover?: boolean;
 }
 const BORDERS: Border[] = [
   ...mesh(topo, topo.objects.countries, (a, b) => a === b).coordinates.map((points) => ({ points, coast: true })),
   ...mesh(topo, topo.objects.countries, (a, b) => a !== b).coordinates.map((points) => ({ points, coast: false })),
 ];
+
+/** Landets yderkanter som linjer */
+function outline(f: CountryFeature): Border[] {
+  const g = f.geometry;
+  const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+  return polys.map((rings) => ({ points: rings[0], coast: true, hover: true }));
+}
 
 /** Under denne højde vises hovedstædernes navne (globussen starter i 2,7) */
 const CAPITAL_NAMES_BELOW = 1.8;
@@ -91,7 +113,13 @@ function starfield(): string {
   return starCache;
 }
 
-export default function GlobeView({ trip, selectedId, onSelect }: Props) {
+export default function GlobeView({ trip, calc, selectedId, onSelect, onAddPlace }: Props) {
+  const [country, setCountry] = useState<{ name: string; lat: number; lng: number } | null>(null);
+  const [playIdx, setPlayIdx] = useState<number | null>(null); // -1 = hjemme før afrejse, stops.length = hjem igen
+  const playing = playIdx !== null;
+  const playingRef = useRef(false);
+  playingRef.current = playing;
+  const hoverRef = useRef<object | null>(null);
   const elRef = useRef<HTMLDivElement>(null);
   const globeRef = useRef<GlobeInstance | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -152,20 +180,43 @@ export default function GlobeView({ trip, selectedId, onSelect }: Props) {
         node.append(num, title);
         node.setAttribute('aria-label', p.title);
         if (p.kind === 'stop') node.onclick = () => onSelectRef.current(p.id);
+        // Klik på en nål må ikke også tælle som klik på landet bagved
+        for (const ev of ['pointerdown', 'pointerup', 'click'] as const) node.addEventListener(ev, (e) => e.stopPropagation());
         return node;
       })
       .htmlElementVisibilityModifier((node, visible) => {
         node.style.opacity = visible ? '1' : '0';
         node.style.pointerEvents = visible && node.tagName === 'BUTTON' ? 'auto' : 'none';
       })
+      // Usynlige lande ovenpå, så man kan klikke på et land (også mellem prikkerne)
+      .polygonsData(COUNTRIES)
+      .polygonAltitude(0.007) // over prikker og grænser, så klikket rammer landet
+      .polygonCapColor(() => 'rgba(0,0,0,0)')
+      .polygonSideColor(() => 'rgba(0,0,0,0)')
+      .polygonStrokeColor(() => false)
+      .polygonsTransitionDuration(0)
+      .onPolygonHover((f: object | null) => {
+        if (f === hoverRef.current) return;
+        hoverRef.current = f;
+        el.style.cursor = f ? 'pointer' : '';
+        // Landet under musen får en lys kant (en farvet flade ville dække prikkerne)
+        g.pathsData(f ? [...BORDERS, ...outline(f as CountryFeature)] : BORDERS);
+      })
+      .onPolygonClick((f: object, _e: MouseEvent, at: { lat: number; lng: number }) => {
+        if (playingRef.current) return;
+        setCountry({ name: danishName((f as CountryFeature).properties.name), lat: at.lat, lng: at.lng });
+      })
+      .onGlobeClick(() => setCountry(null))
       .pathsData(BORDERS)
       .pathPoints('points')
       .pathPointLat((p: number[]) => p[1])
       .pathPointLng((p: number[]) => p[0])
       .pathPointAlt(0.0045)
-      .pathColor((d: object) => ((d as Border).coast ? 'rgba(175,215,255,0.85)' : 'rgba(175,215,255,0.6)'))
+      .pathColor((d: object) =>
+        (d as Border).hover ? 'rgba(255,255,255,0.95)' : (d as Border).coast ? 'rgba(175,215,255,0.85)' : 'rgba(175,215,255,0.6)',
+      )
       // Tykkelse i pixels (tynde 1px-linjer forsvinder mellem prikkerne på skærme med høj opløsning)
-      .pathStroke((d: object) => ((d as Border).coast ? 1.4 : 1))
+      .pathStroke((d: object) => ((d as Border).hover ? 2.2 : (d as Border).coast ? 1.4 : 1))
       .pathResolution(1)
       .pathTransitionDuration(0)
       .ringLat('lat')
@@ -185,6 +236,7 @@ export default function GlobeView({ trip, selectedId, onSelect }: Props) {
     controls.autoRotateSpeed = 0.35;
     controls.addEventListener('start', () => {
       controls.autoRotate = false;
+      setPlayIdx(null); // træk i globussen stopper afspilningen
       window.clearTimeout(idleTimer.current);
     });
     controls.addEventListener('end', () => {
@@ -241,7 +293,8 @@ export default function GlobeView({ trip, selectedId, onSelect }: Props) {
   useEffect(() => {
     const g = globeRef.current;
     if (!g) return;
-    const s = trip.stops.find((x) => x.id === selectedId);
+    const playing = playIdx !== null ? (playIdx >= 0 && playIdx < trip.stops.length ? trip.stops[playIdx] : trip.home) : null;
+    const s = playing ?? trip.stops.find((x) => x.id === selectedId);
     g.ringsData(s ? [{ lat: s.lat, lng: s.lng }] : []);
     const places = [trip.home, ...trip.stops];
     // Hovedstæder, der ikke ligger oven i et stop (de står først, så stop-nålene ligger øverst)
@@ -251,10 +304,22 @@ export default function GlobeView({ trip, selectedId, onSelect }: Props) {
     const pins: Pin[] = [
       ...capitals,
       { kind: 'home', id: 'home', lat: trip.home.lat, lng: trip.home.lng, label: '⌂', title: `Hjem: ${trip.home.name}` },
-      ...trip.stops.map((x, i): Pin => ({ kind: 'stop', id: x.id, lat: x.lat, lng: x.lng, label: String(i + 1), title: `${i + 1}. ${x.name}`, selected: x.id === selectedId })),
+      ...trip.stops.map((x, i): Pin => ({ kind: 'stop', id: x.id, lat: x.lat, lng: x.lng, label: String(i + 1), title: `${flag(x.country)} ${i + 1}. ${x.name}`.trim(), selected: playIdx !== null ? i === playIdx : x.id === selectedId })),
     ];
     g.htmlElementsData(pins);
-  }, [selectedId, trip]);
+  }, [selectedId, trip, playIdx]);
+
+  // Afspil turen: flyv fra stop til stop
+  useEffect(() => {
+    const g = globeRef.current;
+    if (!g || playIdx === null) return;
+    const n = trip.stops.length;
+    const p = playIdx >= 0 && playIdx < n ? trip.stops[playIdx] : trip.home;
+    g.controls().autoRotate = false;
+    g.pointOfView({ lat: p.lat, lng: p.lng, altitude: playIdx === n ? 2.4 : 1.6 }, 1500);
+    const t = window.setTimeout(() => setPlayIdx((i) => (i === null || i >= n ? null : i + 1)), playIdx === n ? PLAY_STEP + 1200 : PLAY_STEP);
+    return () => window.clearTimeout(t);
+  }, [playIdx, trip]);
 
   // Drej kun globussen når der vælges et nyt stop (ikke ved hver redigering)
   useEffect(() => {
@@ -267,9 +332,63 @@ export default function GlobeView({ trip, selectedId, onSelect }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
+  const n = trip.stops.length;
+  const cur = playIdx !== null && playIdx >= 0 && playIdx < n ? calc.stops[playIdx] : null;
+
   return (
     <div className="globe" style={{ backgroundImage: `url(${starfield()})` }} role="region" aria-label="Globus med ruten">
       <div ref={elRef} className="globe-canvas" />
+
+      {country && !playing && (
+        <CountryCard
+          country={country.name}
+          at={country}
+          calc={calc}
+          onAdd={onAddPlace && ((p) => (onAddPlace(p), setCountry(null)))}
+          onClose={() => setCountry(null)}
+        />
+      )}
+
+      {playing && (
+        <div className="play-caption" aria-live="polite">
+          {cur ? (
+            <>
+              <div className="pc-title">
+                {flag(cur.stop.country)} {cur.index + 1}. {cur.stop.name}
+                <span className="pc-count">
+                  {cur.index + 1}/{n}
+                </span>
+              </div>
+              <div className="pc-sub">
+                {fmtDate(cur.arrival)} – {fmtDate(cur.departure)} · {cur.stop.nights} nætter
+                {cur.weather && ` · ${weatherLine(cur.weather)}`}
+              </div>
+            </>
+          ) : playIdx === -1 ? (
+            <div className="pc-title">⌂ Afrejse fra {trip.home.name} · {fmtDate(calc.startDate)}</div>
+          ) : (
+            <>
+              <div className="pc-title">⌂ Hjem til {trip.home.name} · {fmtDate(calc.endDate)}</div>
+              <div className="pc-sub">
+                {calc.days} dage · {calc.countries.length} lande · {Math.round(calc.totalKm).toLocaleString('da-DK')} km
+              </div>
+            </>
+          )}
+          <div className="pc-progress" style={{ width: `${(((playIdx ?? 0) + 1) / (n + 1)) * 100}%` }} />
+        </div>
+      )}
+
+      {n > 0 && (
+        <button
+          className="play-btn"
+          onClick={() => {
+            setCountry(null);
+            setPlayIdx(playing ? null : -1);
+          }}
+        >
+          {playing ? '■ Stop' : '▶ Afspil turen'}
+        </button>
+      )}
     </div>
   );
 }

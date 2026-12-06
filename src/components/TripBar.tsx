@@ -45,7 +45,8 @@ export function TripBar(p: Props) {
         <button className="btn" onClick={p.onDuplicate} title="Gem en kopi, så du kan lave en Plan B">Dupliker</button>
         <details className="menu">
           <summary className="btn" aria-label="Flere valg">⋯</summary>
-          <div className="menu-pop">
+          {/* Luk menuen, når man har valgt noget */}
+          <div className="menu-pop" onClick={(e) => ((e.currentTarget.parentElement as HTMLDetailsElement).open = false)}>
             <button onClick={p.onExport}>⬇ Eksportér tur (fil)</button>
             <button onClick={() => fileRef.current?.click()}>⬆ Importér tur</button>
             <button onClick={p.onTheme}>{THEME_LABEL[p.theme]}</button>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATALOG, guessRegion, type CatalogPlace } from '../data/places';
 import { baseCost } from '../lib/estimate';
+import { flag } from '../data/countryInfo';
 
 interface Props {
   onAdd: (place: CatalogPlace) => void;
@@ -107,7 +108,7 @@ export function AddStop({ onAdd, onClose }: Props) {
           {matches.map((p) => (
             <button key={p.name + p.country} className="result" onClick={() => onAdd(p)}>
               <strong>{p.name}</strong>
-              <span>{p.country}</span>
+              <span>{flag(p.country)} {p.country}</span>
               <small>
                 ca. {p.bed} kr./nat · {p.day} kr./dag
               </small>
@@ -122,7 +123,7 @@ export function AddStop({ onAdd, onClose }: Props) {
               {remote.map((p, i) => (
                 <button key={i} className="result" onClick={() => onAdd(p)}>
                   <strong>{p.name}</strong>
-                  <span>{p.country}</span>
+                  <span>{flag(p.country)} {p.country}</span>
                   <small>ca. {p.bed} kr./nat · {p.day} kr./dag</small>
                 </button>
               ))}
