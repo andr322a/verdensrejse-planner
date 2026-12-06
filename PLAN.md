@@ -81,17 +81,26 @@ se ruten på et verdenskort, styre budgettet og gemme flere versioner af turen.
   Anthropic-server til `wrangler dev` (`worker/test/mock-anthropic.mjs`).
 - **Mangler**: deploy med brugerens Cloudflare-konto – trin i README ("AI-proxy").
 
+### Version 2.1 – sæson & vejr og del-link ✅
+- **Vejr pr. stop** (`data/climate.ts`, `lib/weather.ts`): temperatur, regn og høj-/lavsæson for
+  ~65 lande og ~35 byer med eget klima. Hvert stop viser fx "☀️ 31°" i listen og en vejrboks med
+  advarsler (regntid, monsun, orkaner, tyfoner, hede, kulde) og bedste rejsetid.
+- **Tidslinjen** får en vejrstribe (godt / OK / pas på) og en liste over stop med vejradvarsler.
+- **Sæson i prisen**: overnatning +15 % i højsæson og −10 % i lavsæson (vægtet pr. nat).
+- **Rejse-AI** ser vejret for hvert stop og har værktøjet `get_climate` (måned for måned).
+- **Del-link** (`lib/share.ts`): "🔗 Del" pakker turen ind i linkets `#tur=…` (komprimeret,
+  ca. 1–2 KB for 16 stop). Modtageren ser turen skrivebeskyttet og kan "Gem som min tur".
+  Turen ligger kun i linket – intet sendes til en server – og data fra linket renses før brug.
+
 ### Version 2 (næste skridt)
 - **Synk mellem enheder** (telefon ↔ computer) – fx Supabase eller Firebase med
   simpelt login, så turene ikke kun ligger i én browser.
-- **Del-link**: turen pakket ind i et link, som storebror/forældre kan åbne skrivebeskyttet.
+- **Offline-app + udgifter undervejs**: læg siden på hjemmeskærmen, registrér hvad du bruger.
 - **Valuta**: vis priser i DKK, EUR eller USD med live vekselkurser.
 - **Pakkeliste og tjekliste** (pas, visum, vaccinationer, forsikring) pr. land.
-- **Visum- og sæsoninfo** pr. land (regntid, bedste rejsetid).
 
 ### Version 3 (idéer)
 - Rigtige flypriser via et fly-API (fx Kiwi/Skyscanner) i stedet for skøn.
-- Sæsonfaktor i prisberegningen (højsæson, regntid).
 - Rejsedagbog: billeder og noter undervejs, så planen bliver til et minde.
 - CO₂-beregning pr. rute.
 
@@ -145,12 +154,15 @@ src/
   types.ts             datamodel
   data/places.ts       katalog med byer og vejledende priser
   data/countries.ts    prisniveau pr. land
+  data/climate.ts      temperatur, regn og sæson pr. land og by
   data/sample.ts       eksempel-tur
   lib/storage.ts       gem/indlæs/eksport/import
   lib/calc.ts          budget, datoer, afstande (bruger beregnede eller manuelle værdier)
   lib/estimate.ts      prisberegner: ophold, fly, bus/tog, rejsestil
   lib/agent.ts         Rejse-AI: samtale-loop med Claude Haiku
   lib/agentTools.ts    værktøjer AI'en bruger til at læse og ændre turen
+  lib/weather.ts       vejr for et ophold, advarsler, bedste rejsetid, sæsonfaktor
+  lib/share.ts         del-link: pak turen ind i #tur=… og læs den igen
   lib/geo.ts           storcirkler og datolinje
   components/          Kort, StopListe, Budget, Tidslinje, TurVælger, ...
 worker/
@@ -172,7 +184,8 @@ worker/
 | 6 | Globus i planetarium-stil + automatisk prisberegning | ✅ |
 | 7 | Rejse-AI med Claude Haiku, der kan ændre turen | ✅ |
 | 8 | Version 2: AI-proxy (Cloudflare Worker med adgangskode) | ✅ bygget · ⏳ deploy |
-| 9 | Version 2: synk mellem enheder, del-link | ⏳ |
+| 9 | Sæson & vejr pr. stop + del-link | ✅ |
+| 10 | Synk mellem enheder, offline-app | ⏳ |
 
 ## 7. Sådan beregnes priserne
 
@@ -181,6 +194,7 @@ Alle tal er **grove skøn** i DKK – et udgangspunkt, ikke et tilbud.
 | Hvad | Beregning |
 |---|---|
 | **Overnatning & mad** | Byens prisniveau fra kataloget → ellers landets (`countries.ts`) → ellers verdensdelens. Ganges med rejsestil (overnatning ×1 / ×2,2 / ×4, mad ×1 / ×1,5 / ×2,3). |
+| **Sæson** | Overnatning ×1,15 i højsæson og ×0,9 i lavsæson, vægtet efter hvor mange nætter der falder i hver måned (`climate.ts`). |
 | **Fly** | `(300 kr. + 0,45 kr./km) × regionsfaktor × rejsestil`. Regionsfaktor: lavprisfly i Asien ×0,8 og Europa ×0,75, indenrigs i Nordamerika ×0,9, Afrika ×1,2, Stillehavet til Sydamerika ×1,15. Rejsestil ×1 / ×1,15 / ×1,5. |
 | **Bus/tog/båd/bil** | km × pris pr. km i verdensdelen (Asien 0,20 … Europa 0,70 kr./km), tog ×1,2, båd ×1,5, bil ×2. Mindst 60 kr. |
 | **Transportform** | Foreslås automatisk: under 750 km i samme verdensdel → bus (tog i Europa), ellers fly. |

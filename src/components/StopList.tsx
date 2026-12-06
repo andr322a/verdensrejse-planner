@@ -5,9 +5,38 @@ import type { TripCalc } from '../lib/calc';
 import { fmtDate, fmtKr, fmtNum } from '../lib/format';
 import { AutoTag, NumField, TextField } from './fields';
 import { SOURCE_LABEL, priceLevel } from '../lib/estimate';
+import { RAIN_ICON, RAIN_LABEL, SEASON_LABEL, type StopWeather } from '../lib/weather';
+
+/** "højsæson +15 %" – vises ved den beregnede pris for overnatning */
+function seasonNote(w: StopWeather | null) {
+  if (!w || w.priceFactor === 1) return '';
+  const pct = Math.round((w.priceFactor - 1) * 100);
+  return ` · ${SEASON_LABEL[w.season]} ${pct > 0 ? '+' : '−'}${Math.abs(pct)} %`;
+}
+
+function WeatherBox({ w }: { w: StopWeather | null }) {
+  if (!w) return <p className="weather-box muted small">Ingen vejrdata for dette sted endnu.</p>;
+  return (
+    <div className={`weather-box q-${w.quality}`}>
+      <div>
+        <strong>
+          {RAIN_ICON[w.rain]} Vejret i {w.period}: ca. {w.temp}° · {RAIN_LABEL[w.rain]} · {SEASON_LABEL[w.season]}
+        </strong>
+      </div>
+      {w.warnings.map((t) => (
+        <div key={t} className="weather-warn">
+          ⚠️ {t}
+        </div>
+      ))}
+      {w.best && <div className="muted small">Bedste tid at tage hertil: {w.best}</div>}
+    </div>
+  );
+}
 
 interface Props {
   calc: TripCalc;
+  /** Delt tur: kun læsning */
+  readOnly?: boolean;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onUpdate: (id: string, patch: Partial<Stop>) => void;
@@ -17,7 +46,7 @@ interface Props {
   onAdd: () => void;
 }
 
-export function StopList({ calc, selectedId, onSelect, onUpdate, onReset, onRemove, onMove, onAdd }: Props) {
+export function StopList({ calc, readOnly, selectedId, onSelect, onUpdate, onReset, onRemove, onMove, onAdd }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
@@ -30,7 +59,7 @@ export function StopList({ calc, selectedId, onSelect, onUpdate, onReset, onRemo
         </div>
       )}
       <ol>
-        {calc.stops.map(({ stop: s, index: i, arrival, departure, total, legKm, estimate, transportExplain, priceSource, isAuto }) => {
+        {calc.stops.map(({ stop: s, index: i, arrival, departure, total, legKm, estimate, transportExplain, priceSource, weather, isAuto }) => {
           const open = s.id === selectedId;
           const level = priceLevel(s);
           const est = (f: AutoField) => `Beregnet: ${fmtKr(estimate[f] as number)}`;
@@ -39,7 +68,7 @@ export function StopList({ calc, selectedId, onSelect, onUpdate, onReset, onRemo
               key={s.id}
               id={`stop-${s.id}`}
               className={`stop${open ? ' open' : ''}${overIndex === i && dragIndex !== null && dragIndex !== i ? ' drop-target' : ''}`}
-              draggable={!open}
+              draggable={!open && !readOnly}
               onDragStart={(e) => {
                 setDragIndex(i);
                 e.dataTransfer.effectAllowed = 'move';
@@ -74,6 +103,12 @@ export function StopList({ calc, selectedId, onSelect, onUpdate, onReset, onRemo
                   </strong>
                   <small>
                     {s.country} · {fmtDate(arrival)} – {fmtDate(departure)}
+                    {weather && (
+                      <span className={`wx q-${weather.quality}`} title={weather.warnings.join(' · ') || `${RAIN_LABEL[weather.rain]}, ${SEASON_LABEL[weather.season]}`}>
+                        {' · '}
+                        {RAIN_ICON[weather.rain]} {weather.temp}°{weather.warnings.length > 0 && ' ⚠️'}
+                      </span>
+                    )}
                   </small>
                 </span>
                 <span className="stop-meta">
@@ -84,6 +119,8 @@ export function StopList({ calc, selectedId, onSelect, onUpdate, onReset, onRemo
 
               {open && (
                 <div className="stop-body">
+                  <WeatherBox w={weather} />
+                  <fieldset className="plain" disabled={readOnly}>
                   <div className="grid-2">
                     <label className={`field${isAuto('transport') ? ' is-auto' : ''}`}>
                       <span className="field-label">
@@ -115,7 +152,7 @@ export function StopList({ calc, selectedId, onSelect, onUpdate, onReset, onRemo
                       onChange={(v) => onUpdate(s.id, { accommodationPerNight: v })}
                       auto={isAuto('accommodationPerNight')}
                       onReset={() => onReset(s.id, 'accommodationPerNight')}
-                      hint={isAuto('accommodationPerNight') ? `Ud fra ${SOURCE_LABEL[priceSource]}` : est('accommodationPerNight')}
+                      hint={isAuto('accommodationPerNight') ? `Ud fra ${SOURCE_LABEL[priceSource]}${seasonNote(weather)}` : est('accommodationPerNight')}
                     />
                     <NumField
                       label="Mad & dagligt pr. dag"
@@ -141,7 +178,8 @@ export function StopList({ calc, selectedId, onSelect, onUpdate, onReset, onRemo
                     <span>Noter</span>
                     <textarea rows={2} value={s.notes} placeholder="Hvad vil du se? Hvor skal du bo?" onChange={(e) => onUpdate(s.id, { notes: e.target.value })} />
                   </label>
-                  <div className="stop-actions">
+                  </fieldset>
+                  {!readOnly && <div className="stop-actions">
                     <button className="btn ghost" onClick={() => onMove(i, i - 1)} disabled={i === 0} aria-label="Flyt op">
                       ↑ Op
                     </button>
@@ -157,7 +195,7 @@ export function StopList({ calc, selectedId, onSelect, onUpdate, onReset, onRemo
                     >
                       Fjern stop
                     </button>
-                  </div>
+                  </div>}
                 </div>
               )}
               {!open && s.notes && <p className="note">{s.notes}</p>}
@@ -165,9 +203,11 @@ export function StopList({ calc, selectedId, onSelect, onUpdate, onReset, onRemo
           );
         })}
       </ol>
-      <button className="btn primary add-btn" onClick={onAdd}>
-        + Tilføj destination
-      </button>
+      {!readOnly && (
+        <button className="btn primary add-btn" onClick={onAdd}>
+          + Tilføj destination
+        </button>
+      )}
     </div>
   );
 }

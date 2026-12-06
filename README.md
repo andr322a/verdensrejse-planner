@@ -16,7 +16,10 @@ flere gemte versioner af turen. Se den fulde plan i [PLAN.md](PLAN.md).
 - Redigér nætter, transport, overnatning, dagligt forbrug, oplevelser og noter for hvert stop
 - Træk-og-slip (eller ↑/↓) for at ændre rækkefølgen
 - Budget: samlet pris, budget tilbage, fordeling på kategorier, pris pr. stop og tabelvisning
-- Tidslinje med datoer for hvert stop
+- ☀️ Vejr og sæson for hvert stop: temperatur, regntid, høj-/lavsæson, advarsler (monsun, orkaner,
+  hede) og bedste rejsetid – og højsæson gør overnatning lidt dyrere
+- Tidslinje med datoer og vejrstribe for hvert stop
+- 🔗 Del-link: send turen til familie og venner – de ser den skrivebeskyttet og kan gemme en kopi
 - Flere ture (fx Plan A / Plan B), dupliker, slet, eksportér/importér som fil
 - Gemmes automatisk i browseren · lys/mørk tilstand · virker på mobil
 
@@ -89,4 +92,6 @@ adgangskoden fra `.dev.vars`. Fjern `UPSTREAM_URL` fra `.dev.vars` for at teste 
 - Turene gemmes i browserens `localStorage` – kun på den enhed og i den browser. Brug
   **⋯ → Eksportér tur** til backup eller for at flytte en tur til en anden enhed.
 - Priserne er grove skøn for en budget-rejsende i DKK. Ret dem, når du kender de rigtige priser.
+- Vejret er klimanormaler (gennemsnit), ikke en vejrudsigt – tjek altid lokale forhold tæt på afrejse.
+- Et del-link er et øjebliksbillede: hele turen ligger i linket efter `#` og sendes ikke til nogen server.
 - Kortdata © OpenStreetMap-bidragydere.

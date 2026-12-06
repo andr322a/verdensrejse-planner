@@ -5,6 +5,8 @@ import { CATALOG, guessRegion } from '../data/places';
 import { calcTrip, CATEGORIES } from './calc';
 import { baseCost } from './estimate';
 import { uid } from './id';
+import { climateFor, CLIMATE_COUNTRIES } from '../data/climate';
+import { bestMonths, MONTHS_SHORT, RAIN_LABEL, SEASON_LABEL, weatherLine } from './weather';
 
 /**
  * Værktøjer AI-assistenten kan bruge. Hver handler tager den nuværende tur og
@@ -109,6 +111,18 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: 'get_climate',
+    description:
+      'Hent vejr og sæson måned for måned for et stop, en by eller et land: temperatur, regn, høj-/lavsæson, advarsler (monsun, orkaner, hede) og bedste rejsetid. Brug den, når brugeren spørger om vejr eller vil undgå regntid, og før du foreslår at flytte stop af hensyn til vejret.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        place: { type: 'string', description: 'Stoppets nummer eller navn, en by i kataloget eller et land på dansk, fx "3", "Hanoi" eller "Peru"' },
+      },
+      required: ['place'],
+    },
+  },
+  {
     name: 'set_fixed_cost',
     description: 'Tilføj eller ret en fast udgift (fx forsikring, visum, udstyr). Beløb 0 fjerner udgiften.',
     input_schema: {
@@ -140,7 +154,7 @@ export function tripSummary(trip: Trip): string {
   for (const s of c.stops) {
     const st = s.stop;
     lines.push(
-      `${s.index + 1}. ${st.name}, ${st.country} (${st.region}) · ${st.nights} nætter ${d(s.arrival)}–${d(s.departure)} · ${st.transport} hertil ${Math.round(s.legKm)} km ${kr(st.transportCost)} · bolig ${kr(st.accommodationPerNight)}/nat · dagligt ${kr(st.dailySpend)}/dag · oplevelser ${kr(st.activitiesCost)} · i alt ${kr(s.total)}${st.notes ? ` · note: ${st.notes}` : ''}`,
+      `${s.index + 1}. ${st.name}, ${st.country} (${st.region}) · ${st.nights} nætter ${d(s.arrival)}–${d(s.departure)} · ${st.transport} hertil ${Math.round(s.legKm)} km ${kr(st.transportCost)} · bolig ${kr(st.accommodationPerNight)}/nat · dagligt ${kr(st.dailySpend)}/dag · oplevelser ${kr(st.activitiesCost)} · i alt ${kr(s.total)}${s.weather ? ` · vejr: ${weatherLine(s.weather)}${s.weather.warnings.length ? ` · ADVARSEL: ${s.weather.warnings.join('; ')}` : ''}` : ''}${st.notes ? ` · note: ${st.notes}` : ''}`,
     );
   }
   if (c.stops.length) lines.push(`Hjemrejse: ${c.ret.transport} ${Math.round(c.ret.km)} km ${kr(c.ret.cost)}`);
@@ -216,6 +230,30 @@ async function searchPlaces(query: string): Promise<string> {
     }
   }
   return out.length ? JSON.stringify(out) : `Ingen resultater for "${query}".`;
+}
+
+function climateText(trip: Trip, ref: string): string {
+  const q = norm(ref);
+  let name = '';
+  let country = '';
+  if (/^\d+$/.test(ref.trim())) {
+    const st = trip.stops[findStop(trip, ref)];
+    [name, country] = [st.name, st.country];
+  } else {
+    const st = trip.stops.find((x) => norm(x.name) === q);
+    const cat = CATALOG.find((p) => norm(p.name) === q) ?? CATALOG.find((p) => norm(p.name).startsWith(q));
+    const land = CLIMATE_COUNTRIES.find((c) => norm(c) === q);
+    if (st) [name, country] = [st.name, st.country];
+    else if (cat) [name, country] = [cat.name, cat.country];
+    else if (land) [name, country] = ['', land];
+    else throw new ToolError(`Har ingen klimadata for "${ref}". Prøv landets danske navn. Lande med data: ${CLIMATE_COUNTRIES.join(', ')}.`);
+  }
+  const c = climateFor(name, country);
+  if (!c) throw new ToolError(`Har ingen klimadata for ${name || country}.`);
+  const rows = MONTHS_SHORT.map(
+    (m, i) => `${m}: ${c.temp[i]}° · ${RAIN_LABEL[c.rain[i]]} · ${SEASON_LABEL[c.season[i]]}${c.hazard?.months[i] ? ` · ${c.hazard.text}` : ''}`,
+  );
+  return [`Klima for ${name ? `${name}, ` : ''}${country} (dagtemperatur, groft skøn):`, ...rows, `Bedste tid: ${bestMonths(c) || 'ingen tydelig'}`].join('\n');
 }
 
 export async function runTool(name: string, rawInput: unknown, trip: Trip): Promise<ToolOutcome> {
@@ -335,6 +373,11 @@ export async function runTool(name: string, rawInput: unknown, trip: Trip): Prom
         if (!changes.length) throw new ToolError('Ingen felter at ændre.');
         const next = { ...trip, ...patch };
         return { trip: next, result: `Opdaterede turen.\n\n${tripSummary(next)}`, action: `⚙️ Turen: ${changes.join(', ')}` };
+      }
+
+      case 'get_climate': {
+        if (typeof input.place !== 'string' || !input.place.trim()) throw new ToolError('place mangler.');
+        return { trip, result: climateText(trip, input.place) };
       }
 
       case 'set_fixed_cost': {

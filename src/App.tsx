@@ -17,6 +17,8 @@ import { StyleSwitch } from './components/StyleSwitch';
 import { STYLES } from './lib/estimate';
 import { AgentPanel } from './components/AgentPanel';
 import type { AgentHost } from './lib/agent';
+import { ShareDialog, SharedBar } from './components/Share';
+import { clearShareHash, readSharedTrip } from './lib/share';
 
 // Globussen (three.js) indlæses først når den skal vises
 const GlobeView = lazy(() => import('./components/GlobeView'));
@@ -70,6 +72,28 @@ export default function App() {
   const [adding, setAdding] = useState(false);
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [view, setView] = useState<View>(readView);
+  // Delt tur fra et link (#tur=…): vises skrivebeskyttet og gemmes ikke, før man selv vælger det
+  const [shared, setShared] = useState<Trip | null>(null);
+  const [sharing, setSharing] = useState(false);
+  useEffect(() => {
+    const read = () => {
+      readSharedTrip(location.hash)
+        .then((t) => {
+          if (t) {
+            setShared(t);
+            setSelectedId(null);
+            window.scrollTo(0, 0);
+          }
+        })
+        .catch((e: Error) => {
+          alert(e.message);
+          clearShareHash();
+        });
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
   useEffect(() => {
     try {
       localStorage.setItem('verdensrejse.view', view);
@@ -80,12 +104,14 @@ export default function App() {
   const systemDark = useSystemDark();
   const dark = theme === 'dark' || (theme === 'auto' && systemDark);
 
-  const trip = state.trips.find((t) => t.id === state.activeTripId) ?? state.trips[0];
+  const ownTrip = state.trips.find((t) => t.id === state.activeTripId) ?? state.trips[0];
+  const trip = shared ?? ownTrip;
+  const readOnly = shared !== null;
   const calc = useMemo(() => calcTrip(trip), [trip]);
 
   // AI-assistenten ændrer turen flere gange i træk inden næste render – derfor en ref med den nyeste udgave
-  const tripRef = useRef(trip);
-  tripRef.current = trip;
+  const tripRef = useRef(ownTrip);
+  tripRef.current = ownTrip;
   const agentHost = useMemo<AgentHost>(
     () => ({
       getTrip: () => tripRef.current,
@@ -112,7 +138,11 @@ export default function App() {
     }
   }, [theme]);
 
+  // En delt tur må aldrig ændre brugerens egne ture
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const updateTrip = useCallback((patch: Partial<Trip> | ((t: Trip) => Partial<Trip>)) => {
+    if (readOnlyRef.current) return;
     setState((s) => ({
       ...s,
       trips: s.trips.map((t) =>
@@ -188,8 +218,25 @@ export default function App() {
     setTimeout(() => document.getElementById(`stop-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
   }, []);
 
+  const leaveShared = () => {
+    clearShareHash();
+    setShared(null);
+    setSelectedId(null);
+  };
+
   return (
-    <div className="app">
+    <div className={`app${readOnly ? ' read-only' : ''}`}>
+      {shared ? (
+        <SharedBar
+          trip={shared}
+          onClose={leaveShared}
+          onSave={() => {
+            addTrip({ ...shared, id: uid(), stops: shared.stops.map((s) => ({ ...s, id: uid() })) });
+            clearShareHash();
+            setShared(null);
+          }}
+        />
+      ) : (
       <TripBar
         trips={state.trips}
         activeId={trip.id}
@@ -225,6 +272,7 @@ export default function App() {
           });
           setSelectedId(null);
         }}
+        onShare={() => setSharing(true)}
         onExport={() => exportTrip(trip)}
         onImport={async (file) => {
           try {
@@ -234,6 +282,7 @@ export default function App() {
           }
         }}
       />
+      )}
 
       <main className="content">
         <Kpis trip={trip} calc={calc} />
@@ -268,13 +317,14 @@ export default function App() {
                 {trip.stops.length} stop · {calc.nights} nætter
               </span>
             </div>
-            <StyleSwitch value={trip.style ?? 'budget'} onChange={(style) => updateTrip({ style })} />
+            <StyleSwitch value={trip.style ?? 'budget'} onChange={(style) => updateTrip({ style })} disabled={readOnly} />
             <p className="style-desc muted small">
               {STYLES[trip.style ?? 'budget'].desc}. Priser markeret <em className="auto-tag">auto</em> beregnes ud fra sted, afstand og rejsestil.
             </p>
             <div className="home-row">⌂ Afrejse fra {trip.home.name}</div>
             <StopList
               calc={calc}
+              readOnly={readOnly}
               selectedId={selectedId}
               onSelect={setSelectedId}
               onUpdate={updateStop}
@@ -296,17 +346,18 @@ export default function App() {
 
         <div className="bottom-grid">
           <Budget trip={trip} calc={calc} />
-          <TripSettings trip={trip} calc={calc} onChange={updateTrip} />
+          <TripSettings trip={trip} calc={calc} onChange={updateTrip} readOnly={readOnly} />
         </div>
 
         <footer className="foot muted small">
-          Priser er vejledende skøn for en budget-rejsende – ret dem til, når du kender de rigtige priser. Dine ture gemmes kun i denne browser; brug
-          “Eksportér” for at tage backup eller dele en tur.
+          Priser og vejr er vejledende skøn – ret priserne til, når du kender de rigtige. Dine ture gemmes kun i denne browser; brug “🔗 Del” for at
+          sende turen til andre og “Eksportér” for at tage backup.
         </footer>
       </main>
 
-      {adding && <AddStop onAdd={addStop} onClose={() => setAdding(false)} />}
-      <AgentPanel trip={trip} host={agentHost} onRestore={(t) => agentHost.setTrip(t)} />
+      {adding && !readOnly && <AddStop onAdd={addStop} onClose={() => setAdding(false)} />}
+      {sharing && <ShareDialog trip={ownTrip} onClose={() => setSharing(false)} />}
+      {!readOnly && <AgentPanel trip={ownTrip} host={agentHost} onRestore={(t) => agentHost.setTrip(t)} />}
     </div>
   );
 }

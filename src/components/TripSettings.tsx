@@ -10,9 +10,10 @@ interface Props {
   trip: Trip;
   calc: TripCalc;
   onChange: (patch: Partial<Trip>) => void;
+  readOnly?: boolean;
 }
 
-export function TripSettings({ trip, calc, onChange }: Props) {
+export function TripSettings({ trip, calc, onChange, readOnly }: Props) {
   const mr = trip.manualReturn ?? {};
   const manualCount =
     trip.stops.reduce(
@@ -30,6 +31,7 @@ export function TripSettings({ trip, calc, onChange }: Props) {
       <div className="card-head">
         <h2>Turens indstillinger</h2>
       </div>
+      <fieldset className="plain" disabled={readOnly}>
       <div className="grid-2">
         <TextField label="Turens navn" value={trip.name} onChange={(v) => onChange({ name: v })} />
         <TextField label="Afrejse" type="date" value={trip.startDate} onChange={(v) => v && onChange({ startDate: v })} />
@@ -129,6 +131,7 @@ export function TripSettings({ trip, calc, onChange }: Props) {
       >
         + Tilføj udgift
       </button>
+      </fieldset>
     </section>
   );
 }

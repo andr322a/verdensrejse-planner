@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { TripCalc } from '../lib/calc';
 import { addDays, fmtDate } from '../lib/format';
+import { QUALITY_LABEL, RAIN_ICON, weatherLine } from '../lib/weather';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 
@@ -46,6 +47,18 @@ export function Timeline({ calc, selectedId, onSelect }: { calc: TripCalc; selec
               </button>
             ))}
           </div>
+          <div className="tl-wx" aria-hidden>
+            {calc.stops.map((s) => (
+              <span
+                key={s.stop.id}
+                className={`q-${s.weather?.quality ?? 'none'}`}
+                style={{ flexGrow: Math.max(s.stop.nights, 0.3) }}
+                title={s.weather ? `${s.stop.name}: ${weatherLine(s.weather)}` : `${s.stop.name}: ingen vejrdata`}
+              >
+                {s.weather && s.stop.nights >= 4 ? RAIN_ICON[s.weather.rain] : ''}
+              </span>
+            ))}
+          </div>
           <div className="tl-axis">
             {ticks.map((t) => (
               <span key={t.pos} style={{ left: `${t.pos}%` }}>
@@ -55,11 +68,56 @@ export function Timeline({ calc, selectedId, onSelect }: { calc: TripCalc; selec
           </div>
           <p className="tl-detail" aria-live="polite">
             {h
-              ? `${h.index + 1}. ${h.stop.name} (${h.stop.country}) · ${fmtDate(h.arrival)} – ${fmtDate(h.departure)} · ${h.stop.nights} nætter`
+              ? `${h.index + 1}. ${h.stop.name} (${h.stop.country}) · ${fmtDate(h.arrival)} – ${fmtDate(h.departure)} · ${h.stop.nights} nætter${h.weather ? ` · ${weatherLine(h.weather)}` : ''}`
               : 'Hold musen over tidslinjen for detaljer – klik for at redigere stoppet.'}
           </p>
+          <WeatherSummary calc={calc} onSelect={onSelect} />
         </>
       )}
     </section>
+  );
+}
+
+function WeatherSummary({ calc, onSelect }: { calc: TripCalc; onSelect: (id: string) => void }) {
+  const warn = calc.stops.filter((s) => s.weather?.warnings.length);
+  const noData = calc.stops.filter((s) => !s.weather).length;
+  return (
+    <div className="wx-summary">
+      <div className="wx-legend small muted">
+        <span>Vejr:</span>
+        {(['god', 'ok', 'daarlig'] as const).map((q) => (
+          <span key={q}>
+            <i className={`q-${q}`} /> {QUALITY_LABEL[q]}
+          </span>
+        ))}
+        {noData > 0 && (
+          <span>
+            <i className="q-none" /> Ingen data ({noData})
+          </span>
+        )}
+      </div>
+      {warn.length === 0 ? (
+        <p className="small">☀️ Ingen vejradvarsler på ruten – du rammer de fleste steder i en god periode.</p>
+      ) : (
+        <>
+          <p className="small">
+            <strong>⚠️ {warn.length} stop har vejr, du skal være opmærksom på:</strong>
+          </p>
+          <ul className="wx-list">
+            {warn.map((s) => (
+              <li key={s.stop.id}>
+                <button onClick={() => onSelect(s.stop.id)}>
+                  <strong>
+                    {s.index + 1}. {s.stop.name}
+                  </strong>{' '}
+                  <span className="muted">({s.weather!.period})</span> – {s.weather!.warnings.join(' · ')}
+                  {s.weather!.best && <span className="muted"> · bedste tid: {s.weather!.best}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }

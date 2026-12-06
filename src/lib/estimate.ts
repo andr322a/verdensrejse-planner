@@ -95,11 +95,12 @@ export interface StayEstimate {
   source: PriceSource;
 }
 
-export function estimateStay(p: Place, nights: number, style: TravelStyle): StayEstimate {
+/** seasonFactor: højsæson gør overnatning lidt dyrere, lavsæson lidt billigere (se lib/weather.ts). */
+export function estimateStay(p: Place, nights: number, style: TravelStyle, seasonFactor = 1): StayEstimate {
   const base = baseCost(p);
   const s = STYLES[style];
   return {
-    accommodationPerNight: round10(base.bed * s.bed),
+    accommodationPerNight: round10(base.bed * s.bed * seasonFactor),
     dailySpend: round10(base.day * s.day),
     // Oplevelser: ca. 35 % af det daglige forbrug pr. dag
     activitiesCost: round50(base.day * 0.35 * nights * s.activities),

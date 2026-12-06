@@ -1,5 +1,6 @@
 import type { AutoField, Place, Stop, Transport, Trip } from '../types';
 import { addDays, parseDate } from './format';
+import { stopWeather, type StopWeather } from './weather';
 import { estimateStay, estimateTransport, suggestTransport, type PriceSource, type TransportEstimate } from './estimate';
 
 export const CATEGORIES = [
@@ -26,6 +27,8 @@ export interface StopCalc {
   estimate: Record<AutoField, number | Transport>;
   transportExplain: string;
   priceSource: PriceSource;
+  /** Vejr og sæson i perioden – null hvis vi ikke har klimadata for stedet */
+  weather: StopWeather | null;
   isAuto: (f: AutoField) => boolean;
 }
 
@@ -64,7 +67,8 @@ export function calcTrip(trip: Trip): TripCalc {
     const sugTransport = suggestTransport(prev, raw);
     const transport = isAuto('transport') ? sugTransport : raw.transport;
     const tEst: TransportEstimate = estimateTransport(prev, raw, transport, style);
-    const stay = estimateStay(raw, raw.nights, style);
+    const weather = stopWeather(raw.name, raw.country, cursor, raw.nights);
+    const stay = estimateStay(raw, raw.nights, style, weather?.priceFactor ?? 1);
 
     const stop: Stop = {
       ...raw,
@@ -107,6 +111,7 @@ export function calcTrip(trip: Trip): TripCalc {
       },
       transportExplain: tEst.explain,
       priceSource: stay.source,
+      weather,
       isAuto,
     };
   });

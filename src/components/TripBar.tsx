@@ -11,6 +11,7 @@ interface Props {
   onNew: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  onShare: () => void;
   onExport: () => void;
   onImport: (file: File) => void;
 }
@@ -40,6 +41,7 @@ export function TripBar(p: Props) {
           </select>
         </label>
         <button className="btn" onClick={p.onNew}>+ Ny tur</button>
+        <button className="btn" onClick={p.onShare} title="Lav et link, som familie og venner kan åbne">🔗 Del</button>
         <button className="btn" onClick={p.onDuplicate} title="Gem en kopi, så du kan lave en Plan B">Dupliker</button>
         <details className="menu">
           <summary className="btn" aria-label="Flere valg">⋯</summary>
