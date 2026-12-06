@@ -1,0 +1,5 @@
+# Kopiér til .dev.vars (som aldrig committes) for at køre workeren lokalt med `npm run dev`.
+ANTHROPIC_API_KEY=sk-ant-test-ikke-en-rigtig-nogle
+ACCESS_CODE=hemmelig-test-kode
+# Valgfrit: send til en falsk server i stedet for det rigtige Anthropic-API (se test/mock-anthropic.mjs)
+UPSTREAM_URL=http://localhost:8788/v1/messages

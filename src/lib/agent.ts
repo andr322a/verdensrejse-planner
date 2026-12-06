@@ -9,6 +9,8 @@ export interface AgentSettings {
   apiKey: string;
   /** Valgfri proxy (fx en Cloudflare Worker), så API-nøglen ikke ligger i browseren */
   baseURL?: string;
+  /** Delt adgangskode til proxyen – sendes som headeren x-access-code */
+  accessCode?: string;
 }
 
 export interface AgentHost {
@@ -43,6 +45,7 @@ export async function runAgent(
   const client = new Anthropic({
     apiKey: settings.apiKey || 'via-proxy',
     baseURL: settings.baseURL || undefined,
+    defaultHeaders: settings.baseURL && settings.accessCode ? { 'x-access-code': settings.accessCode } : undefined,
     // Siden er statisk (GitHub Pages) uden egen server; nøglen ligger kun i brugerens egen browser.
     dangerouslyAllowBrowser: true,
   });
@@ -109,13 +112,16 @@ export async function runAgent(
 }
 
 export function describeError(e: unknown): string {
+  if (e instanceof Anthropic.AuthenticationError && /adgangskode/i.test(e.message))
+    return 'Forkert adgangskode til proxyen. Tjek feltet "Adgangskode" under indstillinger.';
   if (e instanceof Anthropic.AuthenticationError) return 'API-nøglen virker ikke. Tjek at du har kopieret hele nøglen.';
   if (e instanceof Anthropic.PermissionDeniedError) return 'Nøglen har ikke adgang til modellen. Tjek din konto i Claude Console.';
   if (e instanceof Anthropic.RateLimitError) return 'For mange beskeder lige nu – vent et øjeblik og prøv igen.';
   if (e instanceof Anthropic.BadRequestError) {
     if (/credit|balance|billing/i.test(e.message)) return 'Der er ikke flere credits på API-kontoen. Fyld op i Claude Console.';
-    return `Forespørgslen blev afvist: ${e.message}`;
+    return `Forespørgslen blev afvist: ${e.apiMessage ?? e.message}`;
   }
+  if (e instanceof Anthropic.APIError && e.status === 413) return e.apiMessage ?? 'Samtalen er blevet for lang. Start en ny samtale.';
   if (e instanceof Anthropic.APIUserAbortError) return 'Stoppet.';
   if (e instanceof Anthropic.APIConnectionError) return 'Kunne ikke få forbindelse. Tjek internettet.';
   if (e instanceof Anthropic.APIError) return `Fejl fra AI-tjenesten (${e.status ?? '?'}): ${e.message}`;

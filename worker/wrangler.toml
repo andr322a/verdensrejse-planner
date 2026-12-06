@@ -1,0 +1,9 @@
+# AI-proxy til Verdensrejse-planner – se README.md ("AI-proxy") for deploy-trin.
+name = "verdensrejse-ai-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-01-20"
+
+# Hemmeligheder sættes med wrangler (ikke her i filen):
+#   npx wrangler secret put ANTHROPIC_API_KEY
+#   npx wrangler secret put ACCESS_CODE
+# Til lokal test: kopiér .dev.vars.example til .dev.vars

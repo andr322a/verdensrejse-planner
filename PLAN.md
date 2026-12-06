@@ -65,11 +65,23 @@ se ruten på et verdenskort, styre budgettet og gemme flere versioner af turen.
   hver ændring. Priser beregnes stadig af prisberegneren – AI'en sætter kun priser, man selv nævner.
 - Alle ændringer vises som små linjer i chatten, og **↶ Fortryd** sætter turen tilbage.
 - Kræver en API-nøgle fra Claude Console, som gemmes kun i browseren. Alternativt en
-  proxy-URL, så nøglen kan ligge på en server (se version 2).
+  proxy-URL + adgangskode, så nøglen ligger på en server (se version 2).
+
+### Version 2 – AI-proxy ✅ (bygget, ikke deployet endnu)
+- **Cloudflare Worker** i `worker/`, så Rejse-AI virker uden API-nøgle i browseren.
+  Browseren kalder workeren (`POST /v1/messages`), som sætter nøglen på og sender videre til
+  Anthropic. Nøglen og adgangskoden er wrangler-hemmeligheder (`ANTHROPIC_API_KEY`, `ACCESS_CODE`).
+- **Adgangskode**: feltet "Adgangskode" i Rejse-AI'ens indstillinger sendes som `x-access-code`.
+  Forkert eller manglende kode → 401 og en dansk fejlbesked i chatten.
+- **Loft over forbrug**: kun `claude-haiku-5-5`, højst 16.000 output-tokens pr. svar og 1 MB pr.
+  forespørgsel. Det samlede månedlige loft sættes på API-nøglen i Claude Console.
+- **CORS**: kun `https://andr322a.github.io` og `localhost:5173`/`5174`. Browserens egne headere
+  (`x-api-key`, `x-stainless-*`, cookies) sendes ikke videre.
+- **Test**: enhedstests med falsk `fetch` (`worker/test/index.test.ts`, `npm test`) og en falsk
+  Anthropic-server til `wrangler dev` (`worker/test/mock-anthropic.mjs`).
+- **Mangler**: deploy med brugerens Cloudflare-konto – trin i README ("AI-proxy").
 
 ### Version 2 (næste skridt)
-- **AI-proxy** (fx Cloudflare Worker) så Rejse-AI virker uden egen API-nøgle i browseren,
-  med en simpel adgangskode og et loft over forbrug.
 - **Synk mellem enheder** (telefon ↔ computer) – fx Supabase eller Firebase med
   simpelt login, så turene ikke kun ligger i én browser.
 - **Del-link**: turen pakket ind i et link, som storebror/forældre kan åbne skrivebeskyttet.
@@ -124,6 +136,7 @@ med et `version`-felt så formatet kan migreres senere.
 | **localStorage + JSON-eksport** | Ingen backend i v1; data ejes af brugeren. |
 | **Ingen chart-bibliotek** | Budgetgrafer i ren SVG/CSS – færre afhængigheder. |
 | **GitHub Pages** | Gratis hosting; workflow ligger i `.github/workflows/deploy.yml`. |
+| **Cloudflare Workers** | Gratis AI-proxy (100.000 kald/dag), så API-nøglen ikke ligger i browseren. |
 
 ### Mappestruktur
 ```
@@ -140,6 +153,11 @@ src/
   lib/agentTools.ts    værktøjer AI'en bruger til at læse og ændre turen
   lib/geo.ts           storcirkler og datolinje
   components/          Kort, StopListe, Budget, Tidslinje, TurVælger, ...
+worker/
+  src/index.ts         AI-proxy (Cloudflare Worker): adgangskode, grænser, CORS, videresendelse
+  src/config.ts        tilladt model, max_tokens, maks. størrelse, tilladte origins
+  test/                enhedstests + falsk Anthropic-server til lokal test
+  wrangler.toml        Cloudflare-opsætning (hemmeligheder sættes med wrangler secret put)
 ```
 
 ## 6. Milepæle
@@ -153,7 +171,8 @@ src/
 | 5 | Deploy til GitHub Pages | ✅ https://andr322a.github.io/verdensrejse-planner/ |
 | 6 | Globus i planetarium-stil + automatisk prisberegning | ✅ |
 | 7 | Rejse-AI med Claude Haiku, der kan ændre turen | ✅ |
-| 8 | Version 2: synk mellem enheder, del-link, AI-proxy | ⏳ |
+| 8 | Version 2: AI-proxy (Cloudflare Worker med adgangskode) | ✅ bygget · ⏳ deploy |
+| 9 | Version 2: synk mellem enheder, del-link | ⏳ |
 
 ## 7. Sådan beregnes priserne
 

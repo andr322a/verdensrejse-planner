@@ -303,13 +303,15 @@ export function AgentPanel({ trip, host, onRestore }: Props) {
 function KeySetup({ initial, onSave, onCancel }: { initial: AgentSettings | null; onSave: (s: AgentSettings | null) => void; onCancel?: () => void }) {
   const [key, setKey] = useState(initial?.apiKey ?? '');
   const [proxy, setProxy] = useState(initial?.baseURL ?? '');
-  const valid = key.trim().length > 20 || /^https?:\/\//.test(proxy.trim());
+  const [accessCode, setAccessCode] = useState(initial?.accessCode ?? '');
+  const usingProxy = /^https?:\/\//.test(proxy.trim());
+  const valid = key.trim().length > 20 || usingProxy;
   return (
     <form
       className="ai-setup"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) onSave({ apiKey: key.trim(), baseURL: proxy.trim() || undefined });
+        if (valid) onSave({ apiKey: key.trim(), baseURL: proxy.trim() || undefined, accessCode: (usingProxy && accessCode.trim()) || undefined });
       }}
     >
       <h3>Forbind til Claude</h3>
@@ -324,15 +326,31 @@ function KeySetup({ initial, onSave, onCancel }: { initial: AgentSettings | null
         <span>API-nøgle</span>
         <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" />
       </label>
-      <details className="small">
+      <details className="small" open={!!initial?.baseURL}>
         <summary>Avanceret: brug en proxy i stedet</summary>
+        <p className="muted small" style={{ marginTop: 8 }}>
+          Har du fået en proxy-adresse og en adgangskode, behøver du ingen API-nøgle – lad feltet ovenfor være tomt.
+        </p>
         <label className="field" style={{ marginTop: 8 }}>
           <span>Proxy-URL (holder nøglen på en server)</span>
-          <input type="url" value={proxy} onChange={(e) => setProxy(e.target.value)} placeholder="https://…" />
+          <input type="url" value={proxy} onChange={(e) => setProxy(e.target.value)} placeholder="https://…workers.dev" />
+        </label>
+        <label className="field" style={{ marginTop: 8 }}>
+          <span>Adgangskode</span>
+          <input
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            value={accessCode}
+            onChange={(e) => setAccessCode(e.target.value)}
+            placeholder="Den kode du har fået til proxyen"
+          />
         </label>
       </details>
       <p className="muted small">
-        🔒 Nøglen gemmes kun i denne browser og sendes kun til Anthropic. Brug den ikke på en computer, som andre også bruger.
+        {usingProxy
+          ? '🔒 Adgangskoden gemmes kun i denne browser og sendes kun til proxyen. Brug den ikke på en computer, som andre også bruger.'
+          : '🔒 Nøglen gemmes kun i denne browser og sendes kun til Anthropic. Brug den ikke på en computer, som andre også bruger.'}
       </p>
       <div className="ai-setup-actions">
         {initial && (
