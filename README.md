@@ -1,5 +1,7 @@
 # 🌍 Verdensrejse-planner
 
+**Brug den her:** https://andr322a.github.io/verdensrejse-planner/
+
 Dashboard til at planlægge en jordomrejse: ruten på et verdenskort, budget, tidslinje og
 flere gemte versioner af turen. Se den fulde plan i [PLAN.md](PLAN.md).
 

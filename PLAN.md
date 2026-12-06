@@ -114,7 +114,7 @@ src/
 | 2 | Kort, rute og stop-liste | ✅ |
 | 3 | Budget, nøgletal og tidslinje | ✅ |
 | 4 | Gemte ture + eksport/import | ✅ |
-| 5 | Deploy til GitHub Pages | ⏳ kræver et GitHub-repo |
+| 5 | Deploy til GitHub Pages | ✅ https://andr322a.github.io/verdensrejse-planner/ |
 | 6 | Version 2: synk mellem enheder, del-link | ⏳ |
 
 ## 7. Note om priser
