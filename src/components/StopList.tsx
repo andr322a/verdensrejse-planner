@@ -1,0 +1,129 @@
+import { useState } from 'react';
+import type { Stop, Transport } from '../types';
+import { TRANSPORT_LABELS } from '../types';
+import type { TripCalc } from '../lib/calc';
+import { fmtDate, fmtKr, fmtNum } from '../lib/format';
+import { NumField, TextField } from './fields';
+
+interface Props {
+  calc: TripCalc;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onUpdate: (id: string, patch: Partial<Stop>) => void;
+  onRemove: (id: string) => void;
+  onMove: (from: number, to: number) => void;
+  onAdd: () => void;
+}
+
+export function StopList({ calc, selectedId, onSelect, onUpdate, onRemove, onMove, onAdd }: Props) {
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
+
+  return (
+    <div className="stop-list">
+      {calc.stops.length === 0 && (
+        <div className="empty">
+          <p>Ingen stop endnu.</p>
+          <p className="muted">Tilføj den første destination for at se ruten på kortet.</p>
+        </div>
+      )}
+      <ol>
+        {calc.stops.map(({ stop: s, index: i, arrival, departure, total, legKm }) => {
+          const open = s.id === selectedId;
+          return (
+            <li
+              key={s.id}
+              id={`stop-${s.id}`}
+              className={`stop${open ? ' open' : ''}${overIndex === i && dragIndex !== null && dragIndex !== i ? ' drop-target' : ''}`}
+              draggable={!open}
+              onDragStart={(e) => {
+                setDragIndex(i);
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setOverIndex(i);
+              }}
+              onDragEnd={() => {
+                setDragIndex(null);
+                setOverIndex(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragIndex !== null && dragIndex !== i) onMove(dragIndex, i);
+                setDragIndex(null);
+                setOverIndex(null);
+              }}
+            >
+              <div className="leg">
+                {TRANSPORT_LABELS[s.transport]} · {fmtNum(legKm)} km
+                {s.transportCost > 0 && ` · ${fmtKr(s.transportCost)}`}
+              </div>
+              <button className="stop-head" onClick={() => onSelect(open ? null : s.id)} aria-expanded={open}>
+                <span className="num">{i + 1}</span>
+                <span className="stop-title">
+                  <strong>{s.name}</strong>
+                  <small>
+                    {s.country} · {fmtDate(arrival)} – {fmtDate(departure)}
+                  </small>
+                </span>
+                <span className="stop-meta">
+                  <strong>{fmtKr(total)}</strong>
+                  <small>{s.nights} nætter</small>
+                </span>
+              </button>
+
+              {open && (
+                <div className="stop-body">
+                  <div className="grid-2">
+                    <label className="field">
+                      <span>Transport hertil</span>
+                      <select value={s.transport} onChange={(e) => onUpdate(s.id, { transport: e.target.value as Transport })}>
+                        {Object.entries(TRANSPORT_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <NumField label="Pris for transport" suffix="kr." value={s.transportCost} onChange={(v) => onUpdate(s.id, { transportCost: v })} />
+                    <NumField label="Nætter" value={s.nights} onChange={(v) => onUpdate(s.id, { nights: Math.round(v) })} />
+                    <NumField label="Overnatning pr. nat" suffix="kr." value={s.accommodationPerNight} onChange={(v) => onUpdate(s.id, { accommodationPerNight: v })} />
+                    <NumField label="Mad & dagligt pr. dag" suffix="kr." value={s.dailySpend} onChange={(v) => onUpdate(s.id, { dailySpend: v })} />
+                    <NumField label="Oplevelser i alt" suffix="kr." value={s.activitiesCost} onChange={(v) => onUpdate(s.id, { activitiesCost: v })} />
+                  </div>
+                  <TextField label="Navn" value={s.name} onChange={(v) => onUpdate(s.id, { name: v })} />
+                  <label className="field">
+                    <span>Noter</span>
+                    <textarea rows={2} value={s.notes} placeholder="Hvad vil du se? Hvor skal du bo?" onChange={(e) => onUpdate(s.id, { notes: e.target.value })} />
+                  </label>
+                  <div className="stop-actions">
+                    <button className="btn ghost" onClick={() => onMove(i, i - 1)} disabled={i === 0} aria-label="Flyt op">
+                      ↑ Op
+                    </button>
+                    <button className="btn ghost" onClick={() => onMove(i, i + 1)} disabled={i === calc.stops.length - 1} aria-label="Flyt ned">
+                      ↓ Ned
+                    </button>
+                    <span className="spacer" />
+                    <button
+                      className="btn danger"
+                      onClick={() => {
+                        if (confirm(`Fjern ${s.name} fra turen?`)) onRemove(s.id);
+                      }}
+                    >
+                      Fjern stop
+                    </button>
+                  </div>
+                </div>
+              )}
+              {!open && s.notes && <p className="note">{s.notes}</p>}
+            </li>
+          );
+        })}
+      </ol>
+      <button className="btn primary add-btn" onClick={onAdd}>
+        + Tilføj destination
+      </button>
+    </div>
+  );
+}
