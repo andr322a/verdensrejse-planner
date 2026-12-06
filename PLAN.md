@@ -56,7 +56,20 @@ se ruten på et verdenskort, styre budgettet og gemme flere versioner af turen.
   nulstiller hele turen.
 - **Prisniveau** ($ / $$ / $$$) ved hvert stop.
 
+### Version 1.2 – Rejse-AI (Claude Haiku) ✅
+- **Chat-assistent** (knappen ✨ Rejse-AI) drevet af `claude-haiku-5-5`, som kan svare på
+  spørgsmål og **ændre turen**: tilføje, fjerne og flytte stop, rette nætter/transport/noter,
+  budget, afrejsedato, rejsestil og faste udgifter.
+- Værktøjer i `lib/agentTools.ts`, loop i `lib/agent.ts` (Messages API med tool use direkte
+  fra browseren). AI'en ser altid den aktuelle tur og får den opdaterede tur tilbage efter
+  hver ændring. Priser beregnes stadig af prisberegneren – AI'en sætter kun priser, man selv nævner.
+- Alle ændringer vises som små linjer i chatten, og **↶ Fortryd** sætter turen tilbage.
+- Kræver en API-nøgle fra Claude Console, som gemmes kun i browseren. Alternativt en
+  proxy-URL, så nøglen kan ligge på en server (se version 2).
+
 ### Version 2 (næste skridt)
+- **AI-proxy** (fx Cloudflare Worker) så Rejse-AI virker uden egen API-nøgle i browseren,
+  med en simpel adgangskode og et loft over forbrug.
 - **Synk mellem enheder** (telefon ↔ computer) – fx Supabase eller Firebase med
   simpelt login, så turene ikke kun ligger i én browser.
 - **Del-link**: turen pakket ind i et link, som storebror/forældre kan åbne skrivebeskyttet.
@@ -106,6 +119,7 @@ med et `version`-felt så formatet kan migreres senere.
 |---|---|
 | **Vite + React + TypeScript** | Hurtigt, moderne, nemt at bygge videre på. |
 | **Leaflet + OpenStreetMap** | Gratis, ingen API-nøgle, solidt fladt verdenskort. |
+| **Anthropic SDK + Claude Haiku 5.5** | Billig og hurtig model til chat med værktøjer; kører direkte fra den statiske side. |
 | **globe.gl (three.js)** | 3D-globus i planetarium-stil; landegrænser fra `world-atlas`, ingen billedfiler. |
 | **localStorage + JSON-eksport** | Ingen backend i v1; data ejes af brugeren. |
 | **Ingen chart-bibliotek** | Budgetgrafer i ren SVG/CSS – færre afhængigheder. |
@@ -122,6 +136,8 @@ src/
   lib/storage.ts       gem/indlæs/eksport/import
   lib/calc.ts          budget, datoer, afstande (bruger beregnede eller manuelle værdier)
   lib/estimate.ts      prisberegner: ophold, fly, bus/tog, rejsestil
+  lib/agent.ts         Rejse-AI: samtale-loop med Claude Haiku
+  lib/agentTools.ts    værktøjer AI'en bruger til at læse og ændre turen
   lib/geo.ts           storcirkler og datolinje
   components/          Kort, StopListe, Budget, Tidslinje, TurVælger, ...
 ```
@@ -136,7 +152,8 @@ src/
 | 4 | Gemte ture + eksport/import | ✅ |
 | 5 | Deploy til GitHub Pages | ✅ https://andr322a.github.io/verdensrejse-planner/ |
 | 6 | Globus i planetarium-stil + automatisk prisberegning | ✅ |
-| 7 | Version 2: synk mellem enheder, del-link | ⏳ |
+| 7 | Rejse-AI med Claude Haiku, der kan ændre turen | ✅ |
+| 8 | Version 2: synk mellem enheder, del-link, AI-proxy | ⏳ |
 
 ## 7. Sådan beregnes priserne
 

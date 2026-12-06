@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AutoField, SavedState, Stop, Trip } from './types';
 import type { CatalogPlace } from './data/places';
 import { createEmptyTrip } from './data/sample';
@@ -15,6 +15,8 @@ import { Timeline } from './components/Timeline';
 import { TripSettings } from './components/TripSettings';
 import { StyleSwitch } from './components/StyleSwitch';
 import { STYLES } from './lib/estimate';
+import { AgentPanel } from './components/AgentPanel';
+import type { AgentHost } from './lib/agent';
 
 // Globussen (three.js) indlæses først når den skal vises
 const GlobeView = lazy(() => import('./components/GlobeView'));
@@ -80,6 +82,20 @@ export default function App() {
 
   const trip = state.trips.find((t) => t.id === state.activeTripId) ?? state.trips[0];
   const calc = useMemo(() => calcTrip(trip), [trip]);
+
+  // AI-assistenten ændrer turen flere gange i træk inden næste render – derfor en ref med den nyeste udgave
+  const tripRef = useRef(trip);
+  tripRef.current = trip;
+  const agentHost = useMemo<AgentHost>(
+    () => ({
+      getTrip: () => tripRef.current,
+      setTrip: (t) => {
+        tripRef.current = t;
+        setState((s) => ({ ...s, trips: s.trips.map((x) => (x.id === t.id ? { ...t, updatedAt: new Date().toISOString() } : x)) }));
+      },
+    }),
+    [],
+  );
 
   useEffect(() => {
     setSaved(saveState(state));
@@ -290,6 +306,7 @@ export default function App() {
       </main>
 
       {adding && <AddStop onAdd={addStop} onClose={() => setAdding(false)} />}
+      <AgentPanel trip={trip} host={agentHost} onRestore={(t) => agentHost.setTrip(t)} />
     </div>
   );
 }
