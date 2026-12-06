@@ -9,13 +9,26 @@ export function loadState(): SavedState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as SavedState;
-      if (parsed && Array.isArray(parsed.trips) && parsed.trips.length) return parsed;
+      if (parsed && Array.isArray(parsed.trips) && parsed.trips.length) {
+        return { ...parsed, trips: parsed.trips.map(migrateTrip) };
+      }
     }
   } catch {
     /* tom eller blokeret storage – start forfra */
   }
   const sample = createSampleTrip();
   return { version: 1, trips: [sample], activeTripId: sample.id };
+}
+
+/** Ture gemt før den automatiske prisberegning fik rejsestil og manuelle felter. */
+function migrateTrip(t: Trip): Trip {
+  return {
+    ...t,
+    style: t.style ?? 'budget',
+    // Behold valgt transportform og oplevelser; priser beregnes nu automatisk
+    stops: t.stops.map((s) => (s.manual ? s : { ...s, manual: { transport: true, activitiesCost: true } })),
+    manualReturn: t.manualReturn ?? (t.style ? {} : { transport: true }),
+  };
 }
 
 export function saveState(state: SavedState): boolean {
@@ -49,7 +62,7 @@ export async function importTrip(file: File): Promise<Trip> {
   }
   const now = new Date().toISOString();
   return {
-    ...trip,
+    ...migrateTrip(trip),
     id: uid(),
     stops: trip.stops.map((s) => ({ ...s, id: uid() })),
     fixedCosts: (trip.fixedCosts ?? []).map((c) => ({ ...c, id: uid() })),

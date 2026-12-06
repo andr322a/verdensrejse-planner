@@ -44,6 +44,18 @@ se ruten på et verdenskort, styre budgettet og gemme flere versioner af turen.
   eksport/import som JSON. Auto-gem i `localStorage`.
 - **Lys/mørk tilstand** og fungerer på mobil.
 
+### Version 1.1 – globus og smart prisberegning ✅
+- **Planetarium-globus** (globe.gl + three.js): mørk stjernehimmel, lysende atmosfære,
+  lande tegnet som prikker, animerede flyruter i buer, besøgte lande lyser op, pulserende
+  ring om det valgte stop, og globussen drejer selv hen til stoppet. Skift mellem
+  🌍 Globus og 🗺️ Kort. Globussen indlæses først, når den vises.
+- **Automatisk prisberegning** (`lib/estimate.ts`) – se afsnit 7.
+- **Rejsestil**: 🎒 Backpacker / 🏨 Mellem / ✨ Komfort – alle beregnede priser skalerer med.
+- **Auto eller manuel pr. felt**: beregnede felter er mærket `AUTO`. Retter han et tal,
+  bliver det hans eget og holder; "↺ beregn" sætter det tilbage. "Beregn alle priser igen"
+  nulstiller hele turen.
+- **Prisniveau** ($ / $$ / $$$) ved hvert stop.
+
 ### Version 2 (næste skridt)
 - **Synk mellem enheder** (telefon ↔ computer) – fx Supabase eller Firebase med
   simpelt login, så turene ikke kun ligger i én browser.
@@ -53,7 +65,8 @@ se ruten på et verdenskort, styre budgettet og gemme flere versioner af turen.
 - **Visum- og sæsoninfo** pr. land (regntid, bedste rejsetid).
 
 ### Version 3 (idéer)
-- Flypris-opslag via et fly-API.
+- Rigtige flypriser via et fly-API (fx Kiwi/Skyscanner) i stedet for skøn.
+- Sæsonfaktor i prisberegningen (højsæson, regntid).
 - Rejsedagbog: billeder og noter undervejs, så planen bliver til et minde.
 - CO₂-beregning pr. rute.
 
@@ -63,7 +76,9 @@ se ruten på et verdenskort, styre budgettet og gemme flere versioner af turen.
 Trip {
   id, name, startDate, budget, currency: 'DKK',
   home: { name, country, lat, lng },
+  style: 'budget' | 'mellem' | 'komfort',
   returnTransport, returnCost,        // hjemrejsen fra sidste stop
+  manualReturn?: { transport?, cost? },
   stops: Stop[],
   fixedCosts: { id, label, amount }[],
   createdAt, updatedAt
@@ -75,7 +90,9 @@ Stop {
   transport: 'fly' | 'bus' | 'tog' | 'baad' | 'bil' | 'andet',  // transport TIL stoppet
   transportCost,
   accommodationPerNight, dailySpend, activitiesCost,
-  notes
+  notes,
+  manual?: { transport?, transportCost?, accommodationPerNight?, dailySpend?, activitiesCost? }
+  // felter uden manual-flag beregnes automatisk
 }
 ```
 
@@ -88,7 +105,8 @@ med et `version`-felt så formatet kan migreres senere.
 | Valg | Hvorfor |
 |---|---|
 | **Vite + React + TypeScript** | Hurtigt, moderne, nemt at bygge videre på. |
-| **Leaflet** | Gratis, ingen API-nøgle, solidt verdenskort. |
+| **Leaflet + OpenStreetMap** | Gratis, ingen API-nøgle, solidt fladt verdenskort. |
+| **globe.gl (three.js)** | 3D-globus i planetarium-stil; landegrænser fra `world-atlas`, ingen billedfiler. |
 | **localStorage + JSON-eksport** | Ingen backend i v1; data ejes af brugeren. |
 | **Ingen chart-bibliotek** | Budgetgrafer i ren SVG/CSS – færre afhængigheder. |
 | **GitHub Pages** | Gratis hosting; workflow ligger i `.github/workflows/deploy.yml`. |
@@ -99,9 +117,11 @@ src/
   App.tsx              layout og tilstand
   types.ts             datamodel
   data/places.ts       katalog med byer og vejledende priser
+  data/countries.ts    prisniveau pr. land
   data/sample.ts       eksempel-tur
   lib/storage.ts       gem/indlæs/eksport/import
-  lib/calc.ts          budget, datoer, afstande
+  lib/calc.ts          budget, datoer, afstande (bruger beregnede eller manuelle værdier)
+  lib/estimate.ts      prisberegner: ophold, fly, bus/tog, rejsestil
   lib/geo.ts           storcirkler og datolinje
   components/          Kort, StopListe, Budget, Tidslinje, TurVælger, ...
 ```
@@ -115,10 +135,20 @@ src/
 | 3 | Budget, nøgletal og tidslinje | ✅ |
 | 4 | Gemte ture + eksport/import | ✅ |
 | 5 | Deploy til GitHub Pages | ✅ https://andr322a.github.io/verdensrejse-planner/ |
-| 6 | Version 2: synk mellem enheder, del-link | ⏳ |
+| 6 | Globus i planetarium-stil + automatisk prisberegning | ✅ |
+| 7 | Version 2: synk mellem enheder, del-link | ⏳ |
 
-## 7. Note om priser
+## 7. Sådan beregnes priserne
 
-Priserne i kataloget er **grove skøn** for en budget-backpacker (hostel/billigt
-hotel, lokal mad) i DKK. De er tænkt som udgangspunkt – tjek altid aktuelle priser
-og ret tallene på det enkelte stop.
+Alle tal er **grove skøn** i DKK – et udgangspunkt, ikke et tilbud.
+
+| Hvad | Beregning |
+|---|---|
+| **Overnatning & mad** | Byens prisniveau fra kataloget → ellers landets (`countries.ts`) → ellers verdensdelens. Ganges med rejsestil (overnatning ×1 / ×2,2 / ×4, mad ×1 / ×1,5 / ×2,3). |
+| **Fly** | `(300 kr. + 0,45 kr./km) × regionsfaktor × rejsestil`. Regionsfaktor: lavprisfly i Asien ×0,8 og Europa ×0,75, indenrigs i Nordamerika ×0,9, Afrika ×1,2, Stillehavet til Sydamerika ×1,15. Rejsestil ×1 / ×1,15 / ×1,5. |
+| **Bus/tog/båd/bil** | km × pris pr. km i verdensdelen (Asien 0,20 … Europa 0,70 kr./km), tog ×1,2, båd ×1,5, bil ×2. Mindst 60 kr. |
+| **Transportform** | Foreslås automatisk: under 750 km i samme verdensdel → bus (tog i Europa), ellers fly. |
+| **Oplevelser** | ca. 35 % af det daglige forbrug pr. nat. |
+| **Hjemrejse** | Som fly/bus fra sidste stop til hjembyen. |
+
+Når rækkefølgen ændres, beregnes afstande og transportpriser automatisk igen.

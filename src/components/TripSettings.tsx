@@ -3,14 +3,22 @@ import { TRANSPORT_LABELS } from '../types';
 import { CATALOG } from '../data/places';
 import { uid } from '../lib/id';
 import { fmtKr } from '../lib/format';
-import { NumField, TextField } from './fields';
+import { AutoTag, NumField, TextField } from './fields';
+import type { TripCalc } from '../lib/calc';
 
 interface Props {
   trip: Trip;
+  calc: TripCalc;
   onChange: (patch: Partial<Trip>) => void;
 }
 
-export function TripSettings({ trip, onChange }: Props) {
+export function TripSettings({ trip, calc, onChange }: Props) {
+  const mr = trip.manualReturn ?? {};
+  const manualCount =
+    trip.stops.reduce(
+      (n, s) => n + (['transportCost', 'accommodationPerNight', 'dailySpend', 'activitiesCost'] as const).filter((f) => s.manual?.[f]).length,
+      0,
+    ) + (mr.cost ? 1 : 0);
   const updateCost = (id: string, patch: Partial<FixedCost>) =>
     onChange({ fixedCosts: trip.fixedCosts.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
 
@@ -41,9 +49,15 @@ export function TripSettings({ trip, onChange }: Props) {
             ))}
           </select>
         </label>
-        <label className="field">
-          <span>Hjemrejse med</span>
-          <select value={trip.returnTransport} onChange={(e) => onChange({ returnTransport: e.target.value as Transport })}>
+        <label className={`field${calc.ret.autoTransport ? ' is-auto' : ''}`}>
+          <span className="field-label">
+            Hjemrejse med{' '}
+            <AutoTag auto={calc.ret.autoTransport} onReset={() => onChange({ manualReturn: { ...mr, transport: false } })} />
+          </span>
+          <select
+            value={calc.ret.transport}
+            onChange={(e) => onChange({ returnTransport: e.target.value as Transport, manualReturn: { ...mr, transport: true } })}
+          >
             {Object.entries(TRANSPORT_LABELS).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -51,8 +65,36 @@ export function TripSettings({ trip, onChange }: Props) {
             ))}
           </select>
         </label>
-        <NumField label="Pris for hjemrejse" suffix="kr." value={trip.returnCost} onChange={(v) => onChange({ returnCost: v })} />
+        <NumField
+          label="Pris for hjemrejse"
+          suffix="kr."
+          value={calc.ret.cost}
+          onChange={(v) => onChange({ returnCost: v, manualReturn: { ...mr, cost: true } })}
+          auto={calc.ret.autoCost}
+          onReset={() => onChange({ manualReturn: { ...mr, cost: false } })}
+          hint={calc.ret.explain}
+        />
       </div>
+
+      {manualCount > 0 && (
+        <div className="reset-all">
+          <span className="muted small">
+            {manualCount} {manualCount === 1 ? 'pris er' : 'priser er'} sat manuelt
+          </span>
+          <button
+            className="btn ghost small"
+            onClick={() => {
+              if (!confirm('Erstat alle manuelle priser med de beregnede? Valgt transportform beholdes.')) return;
+              onChange({
+                stops: trip.stops.map((s) => ({ ...s, manual: { transport: s.manual?.transport } })),
+                manualReturn: { transport: mr.transport },
+              });
+            }}
+          >
+            ↺ Beregn alle priser igen
+          </button>
+        </div>
+      )}
 
       <h3 className="sub">
         Faste udgifter <span className="muted">· {fmtKr(fixedTotal)}</span>

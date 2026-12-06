@@ -5,4 +5,6 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   base: './',
+  // Globus-delen (three.js) er stor, men indlæses først når den vises
+  build: { chunkSizeWarningLimit: 2500 },
 });

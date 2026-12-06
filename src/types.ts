@@ -9,6 +9,11 @@ export const TRANSPORT_LABELS: Record<Transport, string> = {
   andet: '🧭 Andet',
 };
 
+export type TravelStyle = 'budget' | 'mellem' | 'komfort';
+
+/** Felter der kan beregnes automatisk. Står et felt som manuelt, bruges brugerens eget tal. */
+export type AutoField = 'transport' | 'transportCost' | 'accommodationPerNight' | 'dailySpend' | 'activitiesCost';
+
 export interface Place {
   name: string;
   country: string;
@@ -27,6 +32,8 @@ export interface Stop extends Place {
   dailySpend: number;
   activitiesCost: number;
   notes: string;
+  /** Felter brugeren selv har sat. Alle andre beregnes ud fra sted, afstand og rejsestil. */
+  manual?: Partial<Record<AutoField, boolean>>;
 }
 
 export interface FixedCost {
@@ -42,8 +49,10 @@ export interface Trip {
   budget: number;
   currency: 'DKK';
   home: Place;
+  style: TravelStyle;
   returnTransport: Transport;
   returnCost: number;
+  manualReturn?: { transport?: boolean; cost?: boolean };
   stops: Stop[];
   fixedCosts: FixedCost[];
   createdAt: string;

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { SavedState, Stop, Trip } from './types';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import type { AutoField, SavedState, Stop, Trip } from './types';
 import type { CatalogPlace } from './data/places';
 import { createEmptyTrip } from './data/sample';
 import { calcTrip } from './lib/calc';
@@ -13,8 +13,32 @@ import { AddStop } from './components/AddStop';
 import { Budget } from './components/Budget';
 import { Timeline } from './components/Timeline';
 import { TripSettings } from './components/TripSettings';
+import { StyleSwitch } from './components/StyleSwitch';
+import { STYLES } from './lib/estimate';
+
+// Globussen (three.js) indlæses først når den skal vises
+const GlobeView = lazy(() => import('./components/GlobeView'));
 
 type Theme = 'auto' | 'light' | 'dark';
+type View = 'globe' | 'map';
+
+const HAS_WEBGL = (() => {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+})();
+
+function readView(): View {
+  try {
+    if (localStorage.getItem('verdensrejse.view') === 'map') return 'map';
+  } catch {
+    /* ignore */
+  }
+  return HAS_WEBGL ? 'globe' : 'map';
+}
 
 function readTheme(): Theme {
   try {
@@ -43,6 +67,14 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [theme, setTheme] = useState<Theme>(readTheme);
+  const [view, setView] = useState<View>(readView);
+  useEffect(() => {
+    try {
+      localStorage.setItem('verdensrejse.view', view);
+    } catch {
+      /* ignore */
+    }
+  }, [view]);
   const systemDark = useSystemDark();
   const dark = theme === 'dark' || (theme === 'auto' && systemDark);
 
@@ -75,8 +107,22 @@ export default function App() {
     }));
   }, []);
 
+  // Når brugeren selv retter et beregnet felt, bliver det "manuelt" og holder sin værdi
+  const AUTO_FIELDS: AutoField[] = ['transport', 'transportCost', 'accommodationPerNight', 'dailySpend', 'activitiesCost'];
   const updateStop = (id: string, patch: Partial<Stop>) =>
-    updateTrip((t) => ({ stops: t.stops.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+    updateTrip((t) => ({
+      stops: t.stops.map((s) => {
+        if (s.id !== id) return s;
+        const manual = { ...s.manual };
+        for (const f of AUTO_FIELDS) if (f in patch) manual[f] = true;
+        return { ...s, ...patch, manual };
+      }),
+    }));
+
+  const resetField = (id: string, field: AutoField) =>
+    updateTrip((t) => ({
+      stops: t.stops.map((s) => (s.id === id ? { ...s, manual: { ...s.manual, [field]: false } } : s)),
+    }));
 
   const moveStop = (from: number, to: number) =>
     updateTrip((t) => {
@@ -97,11 +143,12 @@ export default function App() {
       lng: p.lng,
       nights: 4,
       transport: 'fly',
-      transportCost: 1500,
+      transportCost: 0,
       accommodationPerNight: p.bed,
       dailySpend: p.day,
-      activitiesCost: 500,
+      activitiesCost: 0,
       notes: '',
+      manual: {}, // alt beregnes automatisk, indtil han selv retter et tal
     };
     // Indsæt efter valgt stop, ellers sidst
     updateTrip((t) => {
@@ -176,8 +223,22 @@ export default function App() {
         <Kpis trip={trip} calc={calc} />
 
         <div className="main-grid">
-          <section className="card map-card" aria-label="Kort">
-            <MapView trip={trip} selectedId={selectedId} onSelect={selectFromMap} dark={dark} />
+          <section className={`card map-card${view === 'globe' ? ' is-globe' : ''}`} aria-label="Kort">
+            <div className="view-switch" role="tablist" aria-label="Visning">
+              <button role="tab" aria-selected={view === 'globe'} className={view === 'globe' ? 'active' : ''} onClick={() => setView('globe')} disabled={!HAS_WEBGL}>
+                🌍 Globus
+              </button>
+              <button role="tab" aria-selected={view === 'map'} className={view === 'map' ? 'active' : ''} onClick={() => setView('map')}>
+                🗺️ Kort
+              </button>
+            </div>
+            {view === 'globe' ? (
+              <Suspense fallback={<div className="globe globe-loading">Henter globussen…</div>}>
+                <GlobeView trip={calc.trip} selectedId={selectedId} onSelect={selectFromMap} />
+              </Suspense>
+            ) : (
+              <MapView trip={calc.trip} selectedId={selectedId} onSelect={selectFromMap} dark={dark} />
+            )}
             <div className="map-legend">
               <span><i className="line dashed" /> Fly</span>
               <span><i className="line" /> Bus/tog/båd</span>
@@ -191,12 +252,17 @@ export default function App() {
                 {trip.stops.length} stop · {calc.nights} nætter
               </span>
             </div>
+            <StyleSwitch value={trip.style ?? 'budget'} onChange={(style) => updateTrip({ style })} />
+            <p className="style-desc muted small">
+              {STYLES[trip.style ?? 'budget'].desc}. Priser markeret <em className="auto-tag">auto</em> beregnes ud fra sted, afstand og rejsestil.
+            </p>
             <div className="home-row">⌂ Afrejse fra {trip.home.name}</div>
             <StopList
               calc={calc}
               selectedId={selectedId}
               onSelect={setSelectedId}
               onUpdate={updateStop}
+              onReset={resetField}
               onRemove={(id) => {
                 updateTrip((t) => ({ stops: t.stops.filter((s) => s.id !== id) }));
                 setSelectedId(null);
@@ -214,7 +280,7 @@ export default function App() {
 
         <div className="bottom-grid">
           <Budget trip={trip} calc={calc} />
-          <TripSettings trip={trip} onChange={updateTrip} />
+          <TripSettings trip={trip} calc={calc} onChange={updateTrip} />
         </div>
 
         <footer className="foot muted small">

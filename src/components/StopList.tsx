@@ -1,21 +1,23 @@
 import { useState } from 'react';
-import type { Stop, Transport } from '../types';
+import type { AutoField, Stop, Transport } from '../types';
 import { TRANSPORT_LABELS } from '../types';
 import type { TripCalc } from '../lib/calc';
 import { fmtDate, fmtKr, fmtNum } from '../lib/format';
-import { NumField, TextField } from './fields';
+import { AutoTag, NumField, TextField } from './fields';
+import { SOURCE_LABEL, priceLevel } from '../lib/estimate';
 
 interface Props {
   calc: TripCalc;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onUpdate: (id: string, patch: Partial<Stop>) => void;
+  onReset: (id: string, field: AutoField) => void;
   onRemove: (id: string) => void;
   onMove: (from: number, to: number) => void;
   onAdd: () => void;
 }
 
-export function StopList({ calc, selectedId, onSelect, onUpdate, onRemove, onMove, onAdd }: Props) {
+export function StopList({ calc, selectedId, onSelect, onUpdate, onReset, onRemove, onMove, onAdd }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
@@ -28,8 +30,10 @@ export function StopList({ calc, selectedId, onSelect, onUpdate, onRemove, onMov
         </div>
       )}
       <ol>
-        {calc.stops.map(({ stop: s, index: i, arrival, departure, total, legKm }) => {
+        {calc.stops.map(({ stop: s, index: i, arrival, departure, total, legKm, estimate, transportExplain, priceSource, isAuto }) => {
           const open = s.id === selectedId;
+          const level = priceLevel(s);
+          const est = (f: AutoField) => `Beregnet: ${fmtKr(estimate[f] as number)}`;
           return (
             <li
               key={s.id}
@@ -62,7 +66,12 @@ export function StopList({ calc, selectedId, onSelect, onUpdate, onRemove, onMov
               <button className="stop-head" onClick={() => onSelect(open ? null : s.id)} aria-expanded={open}>
                 <span className="num">{i + 1}</span>
                 <span className="stop-title">
-                  <strong>{s.name}</strong>
+                  <strong>
+                    {s.name}{' '}
+                    <span className={`level level-${level}`} title={['', 'Billigt sted', 'Mellem prisniveau', 'Dyrt sted'][level]}>
+                      {'$'.repeat(level)}
+                    </span>
+                  </strong>
                   <small>
                     {s.country} · {fmtDate(arrival)} – {fmtDate(departure)}
                   </small>
@@ -76,21 +85,56 @@ export function StopList({ calc, selectedId, onSelect, onUpdate, onRemove, onMov
               {open && (
                 <div className="stop-body">
                   <div className="grid-2">
-                    <label className="field">
-                      <span>Transport hertil</span>
+                    <label className={`field${isAuto('transport') ? ' is-auto' : ''}`}>
+                      <span className="field-label">
+                        Transport hertil <AutoTag auto={isAuto('transport')} onReset={() => onReset(s.id, 'transport')} />
+                      </span>
                       <select value={s.transport} onChange={(e) => onUpdate(s.id, { transport: e.target.value as Transport })}>
                         {Object.entries(TRANSPORT_LABELS).map(([k, v]) => (
                           <option key={k} value={k}>
                             {v}
+                            {k === estimate.transport ? ' (foreslået)' : ''}
                           </option>
                         ))}
                       </select>
                     </label>
-                    <NumField label="Pris for transport" suffix="kr." value={s.transportCost} onChange={(v) => onUpdate(s.id, { transportCost: v })} />
+                    <NumField
+                      label="Pris for transport"
+                      suffix="kr."
+                      value={s.transportCost}
+                      onChange={(v) => onUpdate(s.id, { transportCost: v })}
+                      auto={isAuto('transportCost')}
+                      onReset={() => onReset(s.id, 'transportCost')}
+                      hint={isAuto('transportCost') ? transportExplain : est('transportCost')}
+                    />
                     <NumField label="Nætter" value={s.nights} onChange={(v) => onUpdate(s.id, { nights: Math.round(v) })} />
-                    <NumField label="Overnatning pr. nat" suffix="kr." value={s.accommodationPerNight} onChange={(v) => onUpdate(s.id, { accommodationPerNight: v })} />
-                    <NumField label="Mad & dagligt pr. dag" suffix="kr." value={s.dailySpend} onChange={(v) => onUpdate(s.id, { dailySpend: v })} />
-                    <NumField label="Oplevelser i alt" suffix="kr." value={s.activitiesCost} onChange={(v) => onUpdate(s.id, { activitiesCost: v })} />
+                    <NumField
+                      label="Overnatning pr. nat"
+                      suffix="kr."
+                      value={s.accommodationPerNight}
+                      onChange={(v) => onUpdate(s.id, { accommodationPerNight: v })}
+                      auto={isAuto('accommodationPerNight')}
+                      onReset={() => onReset(s.id, 'accommodationPerNight')}
+                      hint={isAuto('accommodationPerNight') ? `Ud fra ${SOURCE_LABEL[priceSource]}` : est('accommodationPerNight')}
+                    />
+                    <NumField
+                      label="Mad & dagligt pr. dag"
+                      suffix="kr."
+                      value={s.dailySpend}
+                      onChange={(v) => onUpdate(s.id, { dailySpend: v })}
+                      auto={isAuto('dailySpend')}
+                      onReset={() => onReset(s.id, 'dailySpend')}
+                      hint={isAuto('dailySpend') ? `Ud fra ${SOURCE_LABEL[priceSource]}` : est('dailySpend')}
+                    />
+                    <NumField
+                      label="Oplevelser i alt"
+                      suffix="kr."
+                      value={s.activitiesCost}
+                      onChange={(v) => onUpdate(s.id, { activitiesCost: v })}
+                      auto={isAuto('activitiesCost')}
+                      onReset={() => onReset(s.id, 'activitiesCost')}
+                      hint={isAuto('activitiesCost') ? 'Skøn ud fra antal dage' : est('activitiesCost')}
+                    />
                   </div>
                   <TextField label="Navn" value={s.name} onChange={(v) => onUpdate(s.id, { name: v })} />
                   <label className="field">

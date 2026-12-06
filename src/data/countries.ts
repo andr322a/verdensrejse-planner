@@ -1,0 +1,82 @@
+/**
+ * Prisniveau pr. land for en budget-rejsende (DKK).
+ * bed = overnatning pr. nat (hostel/billigt hotel), day = mad, lokal transport, småting pr. dag.
+ * Bruges når en by ikke findes i bykataloget. GROVE SKØN.
+ */
+export const COUNTRY_COSTS: Record<string, { bed: number; day: number }> = {
+  // Asien
+  Thailand: { bed: 90, day: 190 },
+  Vietnam: { bed: 65, day: 160 },
+  Cambodja: { bed: 55, day: 150 },
+  Laos: { bed: 70, day: 160 },
+  Malaysia: { bed: 90, day: 175 },
+  Singapore: { bed: 220, day: 350 },
+  Indonesien: { bed: 95, day: 190 },
+  Filippinerne: { bed: 110, day: 200 },
+  Myanmar: { bed: 80, day: 150 },
+  Indien: { bed: 60, day: 130 },
+  Nepal: { bed: 50, day: 125 },
+  'Sri Lanka': { bed: 85, day: 160 },
+  Japan: { bed: 230, day: 330 },
+  Sydkorea: { bed: 200, day: 300 },
+  Kina: { bed: 150, day: 240 },
+  Taiwan: { bed: 170, day: 250 },
+  Mongoliet: { bed: 90, day: 170 },
+  // Oceanien
+  Australien: { bed: 260, day: 360 },
+  'New Zealand': { bed: 255, day: 370 },
+  Fiji: { bed: 180, day: 280 },
+  // Nordamerika
+  USA: { bed: 380, day: 400 },
+  'Amerikas Forenede Stater': { bed: 380, day: 400 },
+  Canada: { bed: 310, day: 370 },
+  // Mellemamerika
+  Mexico: { bed: 130, day: 230 },
+  Guatemala: { bed: 100, day: 180 },
+  Belize: { bed: 170, day: 280 },
+  Honduras: { bed: 110, day: 190 },
+  Nicaragua: { bed: 100, day: 170 },
+  'Costa Rica': { bed: 150, day: 250 },
+  Panama: { bed: 150, day: 250 },
+  Cuba: { bed: 150, day: 250 },
+  // Sydamerika
+  Colombia: { bed: 105, day: 195 },
+  Ecuador: { bed: 95, day: 175 },
+  Peru: { bed: 100, day: 190 },
+  Bolivia: { bed: 75, day: 155 },
+  Chile: { bed: 150, day: 250 },
+  Argentina: { bed: 120, day: 225 },
+  Brasilien: { bed: 145, day: 245 },
+  Uruguay: { bed: 160, day: 260 },
+  // Afrika
+  Sydafrika: { bed: 145, day: 245 },
+  Namibia: { bed: 160, day: 260 },
+  Zimbabwe: { bed: 150, day: 250 },
+  Kenya: { bed: 120, day: 220 },
+  Tanzania: { bed: 120, day: 220 },
+  Marokko: { bed: 90, day: 180 },
+  Egypten: { bed: 80, day: 160 },
+  // Mellemøsten
+  'Forenede Arabiske Emirater': { bed: 250, day: 350 },
+  Tyrkiet: { bed: 120, day: 220 },
+  Jordan: { bed: 120, day: 220 },
+  Israel: { bed: 280, day: 380 },
+  // Europa
+  Danmark: { bed: 250, day: 350 },
+  Storbritannien: { bed: 300, day: 400 },
+  Frankrig: { bed: 270, day: 370 },
+  Spanien: { bed: 210, day: 310 },
+  Portugal: { bed: 180, day: 280 },
+  Italien: { bed: 220, day: 320 },
+  Grækenland: { bed: 160, day: 260 },
+  Tyskland: { bed: 200, day: 300 },
+  Tjekkiet: { bed: 150, day: 250 },
+  Ungarn: { bed: 140, day: 240 },
+  Island: { bed: 350, day: 450 },
+  Norge: { bed: 320, day: 450 },
+  Sverige: { bed: 260, day: 380 },
+  Nederlandene: { bed: 280, day: 380 },
+  Holland: { bed: 280, day: 380 },
+  Kroatien: { bed: 180, day: 280 },
+  Polen: { bed: 130, day: 220 },
+};

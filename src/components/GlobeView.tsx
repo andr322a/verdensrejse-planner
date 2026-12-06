@@ -1,0 +1,228 @@
+import { useEffect, useRef } from 'react';
+import Globe, { type GlobeInstance } from 'globe.gl';
+import type { MeshPhongMaterial } from 'three';
+import { feature } from 'topojson-client';
+import type { Topology, GeometryCollection } from 'topojson-specification';
+import { geoContains } from 'd3-geo';
+import type { Feature, Geometry } from 'geojson';
+import worldTopo from 'world-atlas/countries-110m.json';
+import type { Trip } from '../types';
+
+interface Props {
+  trip: Trip;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}
+
+type CountryFeature = Feature<Geometry, { name: string }>;
+
+const topo = worldTopo as unknown as Topology<{ countries: GeometryCollection<{ name: string }> }>;
+
+/** Fjerner "tomme" polygoner (fx en med fire ens punkter i Nordkorea), som får hex-beregningen til at fejle. */
+type Ring = number[][];
+const validRing = (r: Ring) => new Set(r.map((p) => p.join(','))).size >= 3;
+function clean(f: CountryFeature): CountryFeature | null {
+  const g = f.geometry;
+  if (g.type === 'Polygon') return validRing(g.coordinates[0]) ? f : null;
+  if (g.type === 'MultiPolygon') {
+    const coordinates = g.coordinates.filter((poly) => validRing(poly[0]));
+    return coordinates.length ? { ...f, geometry: { ...g, coordinates } } : null;
+  }
+  return f;
+}
+
+const COUNTRIES = (feature(topo, topo.objects.countries) as unknown as { features: CountryFeature[] }).features
+  .filter((f) => f.properties.name !== 'Antarctica')
+  .map(clean)
+  .filter((f): f is CountryFeature => f !== null);
+
+interface Leg {
+  startLat: number;
+  startLng: number;
+  endLat: number;
+  endLng: number;
+  fly: boolean;
+  isReturn: boolean;
+}
+
+interface Pin {
+  id: string;
+  lat: number;
+  lng: number;
+  label: string;
+  title: string;
+  home?: boolean;
+  selected?: boolean;
+}
+
+/** Stjernehimmel tegnet én gang på et canvas og brugt som baggrund. */
+let starCache: string | null = null;
+function starfield(): string {
+  if (starCache) return starCache;
+  const c = document.createElement('canvas');
+  c.width = 1200;
+  c.height = 800;
+  const ctx = c.getContext('2d')!;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 900; i++) {
+    const r = rnd() < 0.92 ? rnd() * 0.9 + 0.2 : rnd() * 1.4 + 0.9;
+    ctx.globalAlpha = 0.25 + rnd() * 0.75;
+    ctx.fillStyle = rnd() < 0.15 ? '#ffe8c2' : rnd() < 0.3 ? '#c9dcff' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(rnd() * c.width, rnd() * c.height, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  starCache = c.toDataURL('image/png');
+  return starCache;
+}
+
+export default function GlobeView({ trip, selectedId, onSelect }: Props) {
+  const elRef = useRef<HTMLDivElement>(null);
+  const globeRef = useRef<GlobeInstance | null>(null);
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const idleTimer = useRef<number>();
+
+  // Opret globussen én gang
+  useEffect(() => {
+    const el = elRef.current;
+    if (!el) return;
+    const g = new Globe(el, { animateIn: true })
+      .backgroundColor('rgba(0,0,0,0)')
+      .showAtmosphere(true)
+      .atmosphereColor('#6fb6ff')
+      .atmosphereAltitude(0.2)
+      .showGraticules(true)
+      .hexPolygonResolution(3)
+      .hexPolygonMargin(0.42)
+      .hexPolygonUseDots(true)
+      .hexPolygonAltitude(0.004)
+      .arcStartLat('startLat')
+      .arcStartLng('startLng')
+      .arcEndLat('endLat')
+      .arcEndLng('endLng')
+      .arcColor((d: object) => {
+        const l = d as Leg;
+        if (l.isReturn) return ['rgba(124,196,255,0.25)', 'rgba(124,196,255,0.25)'];
+        return l.fly ? ['#8fd0ff', '#ffb35c'] : ['#8fd0ff', '#8fd0ff'];
+      })
+      .arcStroke((d: object) => ((d as Leg).fly ? 0.45 : 0.7))
+      .arcAltitudeAutoScale(0.32)
+      .arcAltitude((d: object) => ((d as Leg).fly ? null : 0.006))
+      .arcDashLength((d: object) => ((d as Leg).fly ? 0.4 : 1))
+      .arcDashGap((d: object) => ((d as Leg).fly ? 0.12 : 0))
+      .arcDashInitialGap(() => Math.random())
+      .arcDashAnimateTime((d: object) => ((d as Leg).fly ? 3200 : 0))
+      .htmlLat('lat')
+      .htmlLng('lng')
+      .htmlAltitude(0.012)
+      .htmlElement((d: object) => {
+        const p = d as Pin;
+        const node = document.createElement('button');
+        node.className = `gpin${p.home ? ' gpin-home' : ''}${p.selected ? ' gpin-selected' : ''}`;
+        node.innerHTML = `<span>${p.label}</span><b>${p.title}</b>`;
+        node.setAttribute('aria-label', p.title);
+        if (!p.home) node.onclick = () => onSelectRef.current(p.id);
+        return node;
+      })
+      .htmlElementVisibilityModifier((node, visible) => {
+        node.style.opacity = visible ? '1' : '0';
+        node.style.pointerEvents = visible ? 'auto' : 'none';
+      })
+      .ringLat('lat')
+      .ringLng('lng')
+      .ringColor(() => (t: number) => `rgba(255,179,92,${1 - t})`)
+      .ringMaxRadius(4.5)
+      .ringPropagationSpeed(2.5)
+      .ringRepeatPeriod(1100);
+
+    const mat = g.globeMaterial() as MeshPhongMaterial;
+    mat.color.set('#0a1a36');
+    mat.emissive.set('#050d1f');
+    mat.shininess = 12;
+
+    const controls = g.controls();
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.35;
+    controls.addEventListener('start', () => {
+      controls.autoRotate = false;
+      window.clearTimeout(idleTimer.current);
+    });
+    controls.addEventListener('end', () => {
+      window.clearTimeout(idleTimer.current);
+      idleTimer.current = window.setTimeout(() => (controls.autoRotate = true), 12000);
+    });
+
+    g.pointOfView({ lat: 15, lng: trip.home.lng + 70, altitude: 2.7 });
+    globeRef.current = g;
+
+    const ro = new ResizeObserver(() => g.width(el.clientWidth).height(el.clientHeight));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      window.clearTimeout(idleTimer.current);
+      g._destructor();
+      el.innerHTML = '';
+      globeRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Data: rute, markører og besøgte lande
+  useEffect(() => {
+    const g = globeRef.current;
+    if (!g) return;
+    const pts = [trip.home, ...trip.stops];
+    const legs: Leg[] = trip.stops.map((s, i) => ({
+      startLat: pts[i].lat,
+      startLng: pts[i].lng,
+      endLat: s.lat,
+      endLng: s.lng,
+      fly: s.transport === 'fly',
+      isReturn: false,
+    }));
+    if (trip.stops.length) {
+      const last = trip.stops[trip.stops.length - 1];
+      legs.push({ startLat: last.lat, startLng: last.lng, endLat: trip.home.lat, endLng: trip.home.lng, fly: trip.returnTransport === 'fly', isReturn: true });
+    }
+    const visited = new Set<CountryFeature>();
+    for (const s of trip.stops) {
+      const f = COUNTRIES.find((c) => geoContains(c, [s.lng, s.lat]));
+      if (f) visited.add(f);
+    }
+    g.arcsData(legs)
+      .hexPolygonsData(COUNTRIES)
+      .hexPolygonColor((f: object) => (visited.has(f as CountryFeature) ? '#ffb35c' : 'rgba(150,195,255,0.55)'));
+  }, [trip]);
+
+  // Valgt stop: pulserende ring + drej globussen derhen
+  useEffect(() => {
+    const g = globeRef.current;
+    if (!g) return;
+    const s = trip.stops.find((x) => x.id === selectedId);
+    g.ringsData(s ? [{ lat: s.lat, lng: s.lng }] : []);
+    const pins: Pin[] = [
+      { id: 'home', lat: trip.home.lat, lng: trip.home.lng, label: '⌂', title: `Hjem: ${trip.home.name}`, home: true },
+      ...trip.stops.map((x, i) => ({ id: x.id, lat: x.lat, lng: x.lng, label: String(i + 1), title: `${i + 1}. ${x.name}`, selected: x.id === selectedId })),
+    ];
+    g.htmlElementsData(pins);
+  }, [selectedId, trip]);
+
+  // Drej kun globussen når der vælges et nyt stop (ikke ved hver redigering)
+  useEffect(() => {
+    const g = globeRef.current;
+    const s = trip.stops.find((x) => x.id === selectedId);
+    if (g && s) {
+      g.controls().autoRotate = false;
+      g.pointOfView({ lat: s.lat, lng: s.lng, altitude: 1.7 }, 1200);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+
+  return (
+    <div className="globe" style={{ backgroundImage: `url(${starfield()})` }} role="region" aria-label="Globus med ruten">
+      <div ref={elRef} className="globe-canvas" />
+    </div>
+  );
+}

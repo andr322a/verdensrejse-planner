@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CATALOG, REGION_DEFAULTS, guessRegion, type CatalogPlace } from '../data/places';
+import { CATALOG, guessRegion, type CatalogPlace } from '../data/places';
+import { baseCost } from '../lib/estimate';
 
 interface Props {
   onAdd: (place: CatalogPlace) => void;
@@ -54,10 +55,11 @@ export function AddStop({ onAdd, onClose }: Props) {
         data.map((r) => {
           const lat = Number(r.lat);
           const lng = Number(r.lon);
-          const reg = guessRegion(lat, lng);
-          const d = REGION_DEFAULTS[reg] ?? REGION_DEFAULTS.Andet;
+          const region = guessRegion(lat, lng);
           const name = r.name || r.address?.city || r.address?.town || r.address?.village || r.display_name.split(',')[0];
-          return { name, country: r.address?.country ?? '', region: reg, lat, lng, bed: d.bed, day: d.day };
+          const country = r.address?.country ?? '';
+          const d = baseCost({ name, country, region }); // landets prisniveau, ellers verdensdelens
+          return { name, country, region, lat, lng, bed: d.bed, day: d.day };
         }),
       );
     } catch {
@@ -121,7 +123,7 @@ export function AddStop({ onAdd, onClose }: Props) {
                 <button key={i} className="result" onClick={() => onAdd(p)}>
                   <strong>{p.name}</strong>
                   <span>{p.country}</span>
-                  <small>skøn: {p.bed} kr./nat · {p.day} kr./dag</small>
+                  <small>ca. {p.bed} kr./nat · {p.day} kr./dag</small>
                 </button>
               ))}
             </>

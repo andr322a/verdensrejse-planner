@@ -6,6 +6,9 @@ Dashboard til at planlægge en jordomrejse: ruten på et verdenskort, budget, ti
 flere gemte versioner af turen. Se den fulde plan i [PLAN.md](PLAN.md).
 
 ## Funktioner
+- 🌍 Globus i planetarium-stil med animerede flyruter – eller et fladt kort
+- Automatisk prisberegning ud fra sted, afstand og rejsestil (Backpacker / Mellem / Komfort);
+  alle tal kan overskrives og sættes tilbage til beregnet
 - Verdenskort med nummererede stop, flyruter som storcirkler og bus/tog/båd som linjer
 - Tilføj destinationer fra et katalog med ~100 byer og vejledende priser, eller søg frit via OpenStreetMap
 - Redigér nætter, transport, overnatning, dagligt forbrug, oplevelser og noter for hvert stop
